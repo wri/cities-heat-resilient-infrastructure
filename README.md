@@ -142,14 +142,14 @@ EC2_TERMINATE_ON_COMPLETE=true TREE_RESUME_AOI_GRID_ID=640 Rscript run-scenarios
 
 ## ⚠️ Re-running overwrites existing output
 
-Re-running a plan for an AOI that already has data overwrites it by default - there is no "already exists, skip it" protection anywhere in the pipeline except for tree scenario resume (above). Specifically:
+**If you re-run a plan for an AOI that already has data, that data gets overwritten.** Nothing in the pipeline checks "does this already exist?" before writing, except tree scenario resume (above).
 
-- `write_s3()` (the AOI geojson, the baseline-derived layers, the filtered OpenUrban parks/buildings parquet, and all per-tile rasters) always overwrites via S3 `put_object`.
-- `copy_baseline`'s `aws s3 sync` overwrites any file that differs from the source AOI. It has no `--delete`, so it won't remove files already at the destination that aren't in the source, but anything with a matching path gets replaced.
-- `s3_copy_vec()` (OpenUrban vector copies, tree canopy tile copies) defaults to overwriting. The only exception is the trees scenario generator, which skips overwriting the canopy tile copy specifically when you pass `TREE_RESUME_AOI_GRID_ID`.
-- CTCM setup always deletes and recreates its local run-setup folder on every run.
+This also applies to `copy_baseline`: it uses `aws s3 sync`, which decides what to overwrite by comparing file size and last-modified time only - **it never compares file content.** So:
 
-If you need to preserve existing results for an AOI, back them up (or run against a new `{aoi_id}`) before re-running.
+- Re-running the exact same `copy_baseline` sync again, with nothing else changed, does **not** rewrite files - they're already up to date.
+- But if the AOI you're copying *from* (e.g. `urban_extent`) gets reprocessed in the meantime, its files get a newer timestamp - so the next sync **will** re-copy them into your AOI, even if the actual content didn't change.
+
+**Bottom line:** back up anything you want to keep, or use a new `{aoi_id}`, before re-running a plan.
 
 ## 🖥 Running Long-Running Jobs on EC2
 

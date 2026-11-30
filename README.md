@@ -140,6 +140,16 @@ EC2_TERMINATE_ON_COMPLETE=true TREE_RESUME_AOI_GRID_ID=640 Rscript run-scenarios
 
 ```
 
+## ⚠️ Re-running overwrites existing output
+
+Re-running a plan for an AOI that already has data overwrites it by default - there is no "already exists, skip it" protection anywhere in the pipeline except for tree scenario resume (above). Specifically:
+
+- `write_s3()` (the AOI geojson, the baseline-derived layers, the filtered OpenUrban parks/buildings parquet, and all per-tile rasters) always overwrites via S3 `put_object`.
+- `copy_baseline`'s `aws s3 sync` overwrites any file that differs from the source AOI. It has no `--delete`, so it won't remove files already at the destination that aren't in the source, but anything with a matching path gets replaced.
+- `s3_copy_vec()` (OpenUrban vector copies, tree canopy tile copies) defaults to overwriting. The only exception is the trees scenario generator, which skips overwriting the canopy tile copy specifically when you pass `TREE_RESUME_AOI_GRID_ID`.
+- CTCM setup always deletes and recreates its local run-setup folder on every run.
+
+If you need to preserve existing results for an AOI, back them up (or run against a new `{aoi_id}`) before re-running.
 
 ## 🖥 Running Long-Running Jobs on EC2
 

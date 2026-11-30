@@ -72,10 +72,10 @@ The plan syntax is:
   {infrastructure_id}:{scenario_id}[flags]
 ```
 
-{city_id} is the Country-City_Name standard.
-{aoi_id} is the name of the AOI. This is what the AOI folder in S3 will be named.
-{s3_object_url} is an S3 object URL that points to a geojson file.
-{baseline_aoi_id} is the name of the AOI folder where the original baseline run lives. Almost always this will be **urban_extent**.
+- **`{city_id}`** is the `Country-City_Name` standard.
+- **`{aoi_id}`** is the name of the AOI. This is what the AOI folder in S3 will be named.
+- **`{s3_object_url}`** is an S3 object URL that points to a geojson file.
+- **`{baseline_aoi_id}`** is the name of the AOI folder where the original baseline run lives. Almost always this will be `urban_extent`.
 
 Currently available infrastructures and scenarios are:
 

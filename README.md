@@ -23,6 +23,11 @@ conda env update -f chri.yml
 conda activate chri
 ```
 
+> If you created the `chri` environment before `chri.yml` added the font/XML/network
+> libraries (`r-systemfonts`, `r-ragg`, `r-textshaping`, `r-fs`, `r-xml2`, `r-curl`,
+> `r-openssl`, `r-arrow`), run `conda env update -f chri.yml` to pick them up — otherwise
+> `install_packages.R` may fail trying to compile those packages from source.
+
 ### 🟢 2. Install R packages
 
 With the chri conda environment active, run:

@@ -2,8 +2,11 @@
 
 options(repos = c(CRAN = "https://cloud.r-project.org"))
 
-# Build fs's bundled libuv when the system libuv dev headers aren't installed
-# (e.g. a fresh EC2 instance), avoiding a "uv.h: No such file or directory" failure.
+# fs, systemfonts, ragg, textshaping, xml2, curl, openssl, and arrow all need
+# system dev libraries (libuv, freetype, fontconfig, harfbuzz, fribidi,
+# libxml2, libcurl, openssl, arrow) to compile from source. chri.yml installs
+# prebuilt conda binaries for these so they're already satisfied here; this
+# is just a fallback in case fs still needs to build from source.
 if (identical(Sys.getenv("USE_BUNDLED_LIBUV"), "")) {
   Sys.setenv(USE_BUNDLED_LIBUV = "1")
 }

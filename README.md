@@ -23,11 +23,6 @@ conda env update -f chri.yml
 conda activate chri
 ```
 
-> If you created the `chri` environment before `chri.yml` added the font/XML/network
-> libraries (`r-systemfonts`, `r-ragg`, `r-textshaping`, `r-fs`, `r-xml2`, `r-curl`,
-> `r-openssl`, `r-arrow`), run `conda env update -f chri.yml` to pick them up — otherwise
-> `install_packages.R` may fail trying to compile those packages from source.
-
 ### 🟢 2. Install R packages
 
 With the chri conda environment active, run:
@@ -69,9 +64,49 @@ Make sure the conda environment is active:
 ```bash
 conda activate chri
 ```
+To run the scenarios for an AOI you submit a plan through the CLI that gets fed to run-scenarios.R. You can run multiple scenarios and/or multiple AOIs in the same plan.
 
-Main CLI entrypoint:
-- `run-scenarios.R`
+The plan syntax is: 
+```bash
+{city_id}@{aoi_id}|aoi_path={s3_object_url}|copy_baseline={baseline_aoi_id}:
+  {infrastructure_id}:{scenario_id}[flags]
+```
+
+{city_id} is the Country-City_Name standard.
+{aoi_id} is the name of the AOI. This is what the AOI folder in S3 will be named.
+{s3_object_url} is an S3 object URL that points to a geojson file.
+{baseline_aoi_id} is the name of the AOI folder where the original baseline run lives. Almost always this will be **urban_extent**.
+
+Currently available infrastructures and scenarios are:
+
+| infra_id | scenario_id | Definition |
+| ----- | ----- | ----- |
+| baseline | baseline\* | Baseline layers |
+| trees | pedestrian-achievable-90pctl\** | Street trees achievable |
+| cool-roofs | all-buildings | Cool roofs on all buildings |
+| | large-buildings | Cool roofs on large buildings |
+| cool-roofs_trees | all-buildings_pedestrian-achievable-90pctl | Combination cool roofs and street trees achievable |
+
+Flags inside `[ ]`:
+- `g`: generate scenario data (only flag that can be used for baseline)
+- `d`: download data
+- `c`: run CTCM
+- `p`: process and upload outputs
+
+Notes:
+
+* `aoi_path` can be provided as an S3 object URL. If not specified, the default is:
+`city_projects/{CITY}/{AOI}/scenarios/baseline/baseline/aoi__baseline__baseline.geojson` 
+in the `wri-cities-tcm` bucket where `{CITY}` is the city name and `{AOI}` is the AOI name
+specified in the script invocation.
+* Scenario runs **require** baseline data in the target AOI folder. Copy data from
+  an existing baseline run by setting `copy_baseline` per city block inside `--plan` using `|copy_baseline=...`.
+  Use `false` to disable, `true` (maps to `urban_extent`), or an AOI name such as `business_district`. If 
+  omitted, `copy_baseline` is disabled.
+* Current behavior if baseline is flagged to generate is to process existing baseline data
+to the necessary CCL layers and calculate metrics. This **does not** run the baseline
+CTCM.
+* Running the pedestrian-achievable-90pctl tree scenario requires that the [Opportunity Layers](https://github.com/wri/cities-OpenUrban?tab=readme-ov-file#-generate-opportunity-layers) have been generated for a city. Generation of the scenario requires a geojson file that is created during this process.
 
 Example:
 
@@ -93,44 +128,6 @@ To automatically terminate the EC2 instance after all groups finish add
 EC2_TERMINATE_ON_COMPLETE=true Rscript run-scenarios.R --plan ....
 
 ```
-The plan syntax is: 
-```bash
-{city_id}@{aoi_id}|aoi_path={s3_object_url}|copy_baseline={baseline_aoi_id}:
-  {infrastructure_id}:{scenario_id}[flags]
-```
-Flags inside `[ ]`:
-- `g`: generate scenario data (only flag that can be used for baseline)
-- `d`: download data
-- `c`: run CTCM
-- `p`: process and upload outputs
-
-Currently available infrastructures and scenarios are:
-
-| infra_id | scenario_id | Definition |
-| ----- | ----- | ----- |
-| baseline | baseline\* | Baseline layers |
-| trees | pedestrian-achievable-90pctl\** | Street trees achievable |
-| cool-roofs | all-buildings | Cool roofs on all buildings |
-| | large-buildings | Cool roofs on large buildings |
-| cool-roofs_trees | all-buildings_pedestrian-achievable-90pctl | Combination cool roofs and street trees achievable |
-
-
-\* Current behavior if baseline is flagged to generate is to process existing baseline data
-to the necessary CCL layers and calculate metrics. This **does not** run the baseline
-CTCM.
-
-\** Running the pedestrian-achievable-90pctl tree scenario requires that the [Opportunity Layers](https://github.com/wri/cities-OpenUrban?tab=readme-ov-file#-generate-opportunity-layers) have been generated for a city. Generation of the scenario requires a geojson file that is created during this process.
-
-Notes:
-
-* `aoi_path` can be provided as an S3 object URL. If not specified, the default is:
-`city_projects/{CITY}/{AOI}/scenarios/baseline/baseline/aoi__baseline__baseline.geojson` 
-in the `wri-cities-tcm` bucket where `{CITY}` is the city name and `{AOI}` is the AOI name
-specified in the script invocation.
-* Scenario runs **require** baseline data in the target AOI folder. Copy data from
-  an existing baseline run by setting `copy_baseline` per city block inside `--plan` using `|copy_baseline=...`.
-  Use `false` to disable, `true` (maps to `urban_extent`), or an AOI name such as `business_district`. If 
-  omitted, `copy_baseline` is disabled.
   
 ## Resume tree scenario generation
 

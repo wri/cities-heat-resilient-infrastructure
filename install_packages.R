@@ -2,6 +2,12 @@
 
 options(repos = c(CRAN = "https://cloud.r-project.org"))
 
+# Build fs's bundled libuv when the system libuv dev headers aren't installed
+# (e.g. a fresh EC2 instance), avoiding a "uv.h: No such file or directory" failure.
+if (identical(Sys.getenv("USE_BUNDLED_LIBUV"), "")) {
+  Sys.setenv(USE_BUNDLED_LIBUV = "1")
+}
+
 cran_packages <- c(
   "R.utils",
   "RANN",

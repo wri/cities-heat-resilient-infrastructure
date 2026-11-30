@@ -18,6 +18,9 @@
 library(terra)
 library(sf)
 library(glue)
+library(sfarrow)
+library(arrow)
+library(jsonlite)
 
 source(here("tiling-scripts", "utils.R"))
 source(here("tiling-scripts", "trees-functions.R"))
@@ -37,36 +40,44 @@ save_baseline_layers <- function(city = city,
     st_transform(utm)
   write_s3(aoi, glue("{bucket}/{baseline_folder}/aoi__baseline__baseline.geojson"))
 
-  # OpenUrban vector inputs (parks + building polygons).
-  # These may not exist for every city. Attempt the copies, but don't let a
-  # missing source abort the run - record what's missing and warn at the end.
+  # OpenUrban vector inputs (parks + building polygons). These source
+  # parquet files are city-wide, not AOI-scoped, so filter to only the
+  # features that intersect this AOI before writing them into the baseline
+  # folder. These may not exist for every city - don't let a missing source
+  # abort the run - record what's missing and warn at the end.
   openurban_vectors_missing <- character(0)
+  open_urban_aws_http <- glue("{aws_http}/OpenUrban/{city}")
 
-  try_copy_vec <- function(from, to) {
-    ok <- tryCatch(
-      all(s3_copy_vec(from, to,
-                      from_bucket = "wri-cities-tcm", to_bucket = "wri-cities-tcm",
-                      overwrite = TRUE)),
-      error = function(e) {
-        message("s3_copy_vec failed for ", from, ": ", conditionMessage(e))
-        FALSE
-      }
-    )
+  filter_and_write_vec <- function(from_url, to) {
+    ok <- tryCatch({
+      # read_openurban_vec() (tiling-scripts/utils.R) recovers the file's
+      # true CRS from its own metadata when sfarrow fails to parse it
+      # (happens for GeoParquet files written by geopandas), rather than
+      # assuming one - buildings/roads are EPSG:4326 for some cities and
+      # already in the local UTM zone for others.
+      vec <- read_openurban_vec(from_url, utm) %>%
+        st_filter(aoi)
+      write_s3(vec, glue("{bucket}/{to}"))
+      TRUE
+    }, error = function(e) {
+      message("Failed to read/filter/write ", from_url, ": ", conditionMessage(e))
+      FALSE
+    })
     if (!isTRUE(ok)) {
-      openurban_vectors_missing <<- c(openurban_vectors_missing, from)
+      openurban_vectors_missing <<- c(openurban_vectors_missing, from_url)
     }
     invisible(ok)
   }
 
   # Parks
-  from_park <- glue("OpenUrban/{city}/open_space/open_space_all.parquet")
+  from_park <- glue("{open_urban_aws_http}/open_space/open_space_all.parquet")
   to_park <- glue("{baseline_folder}/parks-polygons__baseline__baseline.parquet")
-  try_copy_vec(from_park, to_park)
+  filter_and_write_vec(from_park, to_park)
 
   # Building polygons
-  from_build <- glue("OpenUrban/{city}/buildings/buildings_all.parquet")
+  from_build <- glue("{open_urban_aws_http}/buildings/buildings_all.parquet")
   to_build <- glue("{baseline_folder}/building-polygons__baseline__baseline.parquet")
-  try_copy_vec(from_build, to_build)
+  filter_and_write_vec(from_build, to_build)
   
   # Get date stamp
   stamp <- find_shadow_stamp(bucket, baseline_folder, tiles_s3[[1]])

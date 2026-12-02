@@ -861,8 +861,10 @@ calc_shade_structures_metrics <- function(city, aoi_name, tiles_aoi, infra, scen
     scenario_shade_dist_rast <- shade_distance_rast(time, baseline_folder, infra, scenario, scenario_folder) |>
       crop(aoi) |> crop(template_rast) |> mask(aoi) |> mask(template_rast)
 
-    utci_diff_rast <- load_tiles(glue("{aws_http}/{scenario_folder}/{scenario_tiles}/ccl_layers/utci-{time}__{infra}__{scenario}__vs-baseline.tif"), cells) |> mosaic(baseline_utci_rast * 0, fun = "first") |>
-      crop(aoi) |> mask(aoi)
+    # Change = scenario minus baseline, calculated like the other metrics: the
+    # scenario tiles are laid over the baseline (above), so where no park tile was
+    # modelled the two real maps agree and the change is 0. Nothing is filled in.
+    utci_diff_rast <- scenario_utci_rast - baseline_utci_rast
     
     baseline_utci_cat_rast <- load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/utci-cat-{time}__baseline__baseline.tif"), cells) |> crop(aoi) |> mask(aoi)
     

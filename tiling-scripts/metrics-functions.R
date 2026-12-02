@@ -109,7 +109,8 @@ clip_to_aoi <- function(x, aoi) {
 }
 
 # One record per building (taken from the tile that contains it, where albedo
-# coverage is complete), clipped to the AOI with the area recalculated
+# coverage is complete). Buildings are kept whole: every building that
+# intersects the AOI counts in full, with the area stored in the building file.
 load_cool_roof_buildings <- function(tiles_aoi, scenario_folder, infra, scenario, aoi, cells) {
   b <- map_df(tiles_aoi, function(t) {
     st_read(glue("{aws_http}/{scenario_folder}/{t}/ccl_layers/buildings__{infra}__{scenario}.geojson"), quiet = TRUE) |>
@@ -119,9 +120,8 @@ load_cool_roof_buildings <- function(tiles_aoi, scenario_folder, infra, scenario
   cells <- st_transform(cells, st_crs(aoi))
   home <- st_intersects(suppressWarnings(st_point_on_surface(st_geometry(b))), cells)
   b$in_home_tile <- map2_lgl(home, b$source_tile, ~ .y %in% cells$tile_name[.x])
-  b <- b |> arrange(desc(in_home_tile)) |> distinct(id, .keep_all = TRUE) |> clip_to_aoi(aoi)
-  b$area_m2 <- as.numeric(st_area(b))
-  b
+  b <- b |> arrange(desc(in_home_tile)) |> distinct(id, .keep_all = TRUE)
+  b[lengths(st_intersects(b, st_union(st_make_valid(st_geometry(aoi))))) > 0, ]
 }
 
 # AOIs whose new-tree point files are corrupt (repeated and partial runs mixed

@@ -107,6 +107,17 @@ update_albedo <- function(city = city,
     select(id) %>% 
     mutate(area_m2 = as.numeric(units::set_units(st_area(.), m^2))) 
   
+  # One virtual mosaic of all the area's albedo files, built before the tile loop.
+  # Each roof's median is taken from this mosaic, so a roof that crosses a tile
+  # edge gets one value from the whole roof, not a part-roof value per tile.
+  # Border pixels are fine here because albedo is input data, not model output.
+  albedo_urls <- glue("{aws_http}/{baseline_folder}/{tiles_aoi}/raster_files/cif_albedo_cloud_masked.tif")
+  albedo_ok <- vapply(albedo_urls, function(u) {
+    !is.null(tryCatch(rast_retry(u), error = function(e) NULL))
+  }, logical(1))
+  if (!any(albedo_ok)) stop("No albedo files found for ", city, "/", aoi_name)
+  albedo_mosaic <- terra::vrt(paste0("/vsicurl/", albedo_urls[albedo_ok]))
+  
   for (t in tiles_aoi){
     
     tile <- buffered_tile_grid %>% 
@@ -149,7 +160,8 @@ update_albedo <- function(city = city,
       next
     }
     
-    med_build_alb <- exactextractr::exact_extract(albedo, tile_buildings, 'median', force_df = TRUE) 
+    # median of the whole roof, from the mosaic of all tiles (not just this tile's map)
+    med_build_alb <- exactextractr::exact_extract(albedo_mosaic, tile_buildings, 'median', force_df = TRUE)
     tile_buildings <- tile_buildings %>% 
       add_column(median_alb = med_build_alb$median)
     

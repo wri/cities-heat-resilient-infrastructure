@@ -224,16 +224,18 @@ achievable_albedo_rast <- function(city, baseline_albedo, buildings, baseline_fo
   if (str_detect(city, "USA")) {
     lulc <- load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/raster_files/cif_open_urban.tif"), cells) |>
       crop(baseline_albedo)
-    rcl  <- matrix(c(602, 1, 610, 1, 612, 1, 622, 1,
-                     600, 2, 601, 2, 611, 2, 620, 2, 621, 2),
+    # OpenUrban: 600, 601, 611, 620, 621 are low-slope roofs; 602, 610, 612, 622 are
+    # high-slope (same split as update_albedo in cool-roofs-functions.R)
+    rcl  <- matrix(c(600, 1, 601, 1, 611, 1, 620, 1, 621, 1,
+                     602, 2, 610, 2, 612, 2, 622, 2),
                    ncol = 2, byrow = TRUE)
     lulc_rc       <- classify(lulc, rcl, others = 0)
     buildings_low  <- lulc_rc == 1
     buildings_high <- lulc_rc == 2
     alb_low  <- quantile(values(mask(baseline_albedo, buildings_low, maskvalues = c(0, NA))),  0.9, na.rm = TRUE)
     alb_high <- quantile(values(mask(baseline_albedo, buildings_high, maskvalues = c(0, NA))), 0.9, na.rm = TRUE)
-    rast <- ifel(buildings_low  & baseline_albedo < alb_low,  alb_low,  baseline_albedo) |>
-      ifel(buildings_high & baseline_albedo < alb_high, alb_high, baseline_albedo)
+    rast <- ifel(buildings_low & baseline_albedo < alb_low, alb_low, baseline_albedo)
+    rast <- ifel(buildings_high & baseline_albedo < alb_high, alb_high, rast)
     list(rast = rast, target = NA_real_, target_low = alb_low, target_high = alb_high)
   } else {
     alb_target <- quantile(values(mask(baseline_albedo, buildings)), 0.9, na.rm = TRUE)

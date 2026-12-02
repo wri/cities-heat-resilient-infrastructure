@@ -695,7 +695,7 @@ run_cool_roof_tree_CTCM <- function(city, infra, scenario, aoi_name, aoi){
 }
 
 aws_sync_or_stop <- function(from, to, quiet = FALSE) {
-  args <- c("s3", "sync", paste0(from, "/"), to)
+  args <- c("s3", "sync", shQuote(paste0(from, "/")), shQuote(to))
   if (quiet) args <- c(args, "--only-show-errors")
   
   out <- system2("aws", args, stdout = TRUE, stderr = TRUE)

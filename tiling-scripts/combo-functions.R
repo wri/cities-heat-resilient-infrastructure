@@ -1,12 +1,12 @@
-update_albedo_with_trees <- function(cool_roofs, new_trees, tree_alb_iqr) {
+update_reflectivity_with_trees <- function(cool_roofs, new_trees, tree_refl_iqr) {
   
   # Get cell indices where new_trees is "on": non-NA and != 0
   nt_vals <- values(new_trees, mat = FALSE)
   on_idx  <- which(!is.na(nt_vals) & nt_vals != 0L)
   if (!length(on_idx)) return(cool_roofs)  # nothing to update
   
-  # Sample one tree albedo per target cell (with replacement)
-  sampled <- sample(tree_alb_iqr, size = length(on_idx), replace = TRUE)
+  # Sample one tree reflectivity per target cell (with replacement)
+  sampled <- sample(tree_refl_iqr, size = length(on_idx), replace = TRUE)
   
   # Write into cool_roofs
   cr_vals <- values(cool_roofs, mat = FALSE)
@@ -63,28 +63,28 @@ cool_roof_tree_combo <- function(city,
   
   for (tile in tiles_aoi){
     
-    baseline_albedo <- rast_retry(glue("{aws_http}/{baseline_folder}/{tile}/ccl_layers/reflectivity__baseline__baseline.tif"))
-    cool_roof_albedo <- rast_retry(glue("{aws_http}/{cool_roof_scenario_folder}/{tile}/ccl_layers/reflectivity__{cool_roof_scenario$infra}__{cool_roof_scenario$scenario}.tif"))
+    baseline_refl <- rast_retry(glue("{aws_http}/{baseline_folder}/{tile}/ccl_layers/reflectivity__baseline__baseline.tif"))
+    cool_roof_refl <- rast_retry(glue("{aws_http}/{cool_roof_scenario_folder}/{tile}/ccl_layers/reflectivity__{cool_roof_scenario$infra}__{cool_roof_scenario$scenario}.tif"))
     
     baseline_tree_cover <- rast_retry(glue("{aws_http}/{baseline_folder}/{tile}/ccl_layers/tree-cover__baseline__baseline.tif"))
     new_tree_cover <- rast_retry(glue("{aws_http}/{tree_scenario_folder}/{tile}/ccl_layers/new-tree-cover__{tree_scenario$infra}__{tree_scenario$scenario}.tif"))
     
-    # Get albedo range for existing trees
-    tree_albedo <- mask(baseline_albedo, baseline_tree_cover, maskvalues = 0) %>% 
+    # Get reflectivity range for existing trees
+    tree_refl <- mask(baseline_refl, baseline_tree_cover, maskvalues = 0) %>% 
       values(na.rm = T)
     
-    q <- quantile(tree_albedo, probs = c(0.25, 0.75), na.rm = TRUE)
-    tree_alb_iqr <- tree_albedo[tree_albedo >= q[1] & tree_albedo <= q[2]]
+    q <- quantile(tree_refl, probs = c(0.25, 0.75), na.rm = TRUE)
+    tree_refl_iqr <- tree_refl[tree_refl >= q[1] & tree_refl <= q[2]]
     
-    updated_albedo <- update_albedo_with_trees(cool_roof_albedo, new_tree_cover, tree_alb_iqr)
-    diff_albedo <- updated_albedo - baseline_albedo
+    updated_refl <- update_reflectivity_with_trees(cool_roof_refl, new_tree_cover, tree_refl_iqr)
+    diff_refl <- updated_refl - baseline_refl
     
     ensure_s3_prefix("wri-cities-tcm", glue("{combo_scenario_folder}/{tile}/ccl_layers"))
-    write_s3(updated_albedo, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/ccl_layers/reflectivity__{infra_combined}__{scenario_combined}.tif"))
-    write_s3(diff_albedo, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/ccl_layers/reflectivity__{infra_combined}__{scenario_combined}__vs-baseline.tif"))
+    write_s3(updated_refl, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/ccl_layers/reflectivity__{infra_combined}__{scenario_combined}.tif"))
+    write_s3(diff_refl, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/ccl_layers/reflectivity__{infra_combined}__{scenario_combined}__vs-baseline.tif"))
     # 0-1 albedo copy that the model is run with
     ensure_s3_prefix("wri-cities-tcm", glue("{combo_scenario_folder}/{tile}/raster_files"))
-    write_s3(updated_albedo / 100, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/raster_files/albedo__{infra_combined}__{scenario_combined}.tif"))
+    write_s3(updated_refl / 100, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/raster_files/albedo__{infra_combined}__{scenario_combined}.tif"))
     
     # Copy tree scenario ccl layers
     tree_ccl_layers <- c(glue("new-tree-cover__{tree_scenario$infra}__{tree_scenario$scenario}.tif"),

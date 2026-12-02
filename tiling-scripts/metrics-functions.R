@@ -30,10 +30,10 @@ read_layer <- function(path) {
   r[[1]]
 }
 
-# Albedo layers are stored as percentages, except in a few older areas that hold
-# fractions; metrics are always reported in percent
-as_percent <- function(albedo) {
-  if (global(albedo, "max", na.rm = TRUE)[1, 1] <= 1.5) albedo * 100 else albedo
+# Reflectivity layers are stored on a 0-100 scale, except in a few older areas that
+# still hold 0-1 albedo; metrics are always reported on the 0-100 scale
+as_reflectivity <- function(x) {
+  if (global(x, "max", na.rm = TRUE)[1, 1] <= 1.5) x * 100 else x
 }
 
 # Merge tiles so that each tile's own footprint takes precedence. Many
@@ -56,7 +56,7 @@ load_tiles <- function(paths, cells) {
 # Scenario albedo. Overlapping tiles do not always agree about which roofs were
 # changed (a few tiles were never updated), so a changed value from any tile
 # wins over an unchanged one, with the tile's own footprint taking precedence.
-load_scenario_albedo <- function(tiles, scenario_folder, baseline_folder, infra, scenario, cells) {
+load_scenario_reflectivity <- function(tiles, scenario_folder, baseline_folder, infra, scenario, cells) {
   base_paths <- glue("{aws_http}/{baseline_folder}/{tiles}/ccl_layers/reflectivity__baseline__baseline.tif")
   changed <- map2(tiles, base_paths, function(t, base_path) {
     scen <- read_layer(glue("{aws_http}/{scenario_folder}/{t}/ccl_layers/reflectivity__{infra}__{scenario}.tif"))
@@ -220,10 +220,10 @@ load_baseline_tree_points <- function(tiles_aoi, baseline_folder, aoi, cells) {
   }) |> bind_rows() |> st_transform(st_crs(aoi)) |> st_filter(aoi)
 }
 
-achievable_albedo_rast <- function(city, baseline_albedo, buildings, baseline_folder, tiles_aoi, cells) {
+achievable_reflectivity_rast <- function(city, baseline_refl, buildings, baseline_folder, tiles_aoi, cells) {
   if (str_detect(city, "USA")) {
     lulc <- load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/raster_files/cif_open_urban.tif"), cells) |>
-      crop(baseline_albedo)
+      crop(baseline_refl)
     # OpenUrban: 600, 601, 611, 620, 621 are low-slope roofs; 602, 610, 612, 622 are
     # high-slope (same split as update_albedo in cool-roofs-functions.R)
     rcl  <- matrix(c(600, 1, 601, 1, 611, 1, 620, 1, 621, 1,
@@ -232,15 +232,15 @@ achievable_albedo_rast <- function(city, baseline_albedo, buildings, baseline_fo
     lulc_rc       <- classify(lulc, rcl, others = 0)
     buildings_low  <- lulc_rc == 1
     buildings_high <- lulc_rc == 2
-    alb_low  <- quantile(values(mask(baseline_albedo, buildings_low, maskvalues = c(0, NA))),  0.9, na.rm = TRUE)
-    alb_high <- quantile(values(mask(baseline_albedo, buildings_high, maskvalues = c(0, NA))), 0.9, na.rm = TRUE)
-    rast <- ifel(buildings_low & baseline_albedo < alb_low, alb_low, baseline_albedo)
-    rast <- ifel(buildings_high & baseline_albedo < alb_high, alb_high, rast)
-    list(rast = rast, target = NA_real_, target_low = alb_low, target_high = alb_high)
+    refl_low  <- quantile(values(mask(baseline_refl, buildings_low, maskvalues = c(0, NA))),  0.9, na.rm = TRUE)
+    refl_high <- quantile(values(mask(baseline_refl, buildings_high, maskvalues = c(0, NA))), 0.9, na.rm = TRUE)
+    rast <- ifel(buildings_low & baseline_refl < refl_low, refl_low, baseline_refl)
+    rast <- ifel(buildings_high & baseline_refl < refl_high, refl_high, rast)
+    list(rast = rast, target = NA_real_, target_low = refl_low, target_high = refl_high)
   } else {
-    alb_target <- quantile(values(mask(baseline_albedo, buildings)), 0.9, na.rm = TRUE)
-    rast <- ifel(buildings & baseline_albedo < alb_target, alb_target, baseline_albedo)
-    list(rast = rast, target = alb_target, target_low = NA_real_, target_high = NA_real_)
+    refl_target <- quantile(values(mask(baseline_refl, buildings)), 0.9, na.rm = TRUE)
+    rast <- ifel(buildings & baseline_refl < refl_target, refl_target, baseline_refl)
+    list(rast = rast, target = refl_target, target_low = NA_real_, target_high = NA_real_)
   }
 }
 
@@ -624,25 +624,25 @@ calc_cool_roofs_metrics <- function(city, aoi_name, tiles_aoi, infra, scenario, 
   
   date <- baseline_met_data |> slice(1) |> mutate(date = glue("{Year}_{Month}_{Day}")) |> pull(date)
   
-  baseline_albedo <- as_percent(load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/reflectivity__baseline__baseline.tif"), cells))
-  scenario_albedo <- as_percent(load_scenario_albedo(tiles_aoi, scenario_folder, baseline_folder, infra, scenario, cells))
+  baseline_refl <- as_reflectivity(load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/reflectivity__baseline__baseline.tif"), cells))
+  scenario_refl <- as_reflectivity(load_scenario_reflectivity(tiles_aoi, scenario_folder, baseline_folder, infra, scenario, cells))
   buildings <- load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/building-areas__baseline__baseline.tif"), cells) |> subst(0, NA)
   
   aoi <- st_read(glue("{aws_http}/{baseline_folder}/aoi__baseline__baseline.geojson")) |>
-    st_transform(st_crs(baseline_albedo))
+    st_transform(st_crs(baseline_refl))
   
-  baseline_albedo <- baseline_albedo |> crop(aoi) |> mask(aoi)
-  scenario_albedo <- scenario_albedo |> crop(aoi) |> mask(aoi)
+  baseline_refl <- baseline_refl |> crop(aoi) |> mask(aoi)
+  scenario_refl <- scenario_refl |> crop(aoi) |> mask(aoi)
   buildings       <- buildings       |> crop(aoi) |> mask(aoi)
   
-  ach <- achievable_albedo_rast(city, baseline_albedo, buildings, baseline_folder, tiles_aoi, cells)
-  ach_albedo      <- ach$rast        |> crop(aoi) |> mask(aoi)
+  ach <- achievable_reflectivity_rast(city, baseline_refl, buildings, baseline_folder, tiles_aoi, cells)
+  ach_refl      <- ach$rast        |> crop(aoi) |> mask(aoi)
   
   nonbuild_area_rast <- load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/non-building-areas__baseline__baseline.tif"), cells) |> crop(aoi) |> mask(aoi)
   
-  px_area          <- cellSize(baseline_albedo)
+  px_area          <- cellSize(baseline_refl)
   nonbuild_area    <- global(px_area * nonbuild_area_rast, "sum", na.rm = TRUE)[1, 1]
-  nonbuild_crop    <- nonbuild_area_rast |> crop(baseline_albedo)
+  nonbuild_crop    <- nonbuild_area_rast |> crop(baseline_refl)
   
   # Cool roof vectors
   buildings_vect <- load_cool_roof_buildings(tiles_aoi, scenario_folder, infra, scenario, aoi, cells) |>
@@ -661,13 +661,13 @@ calc_cool_roofs_metrics <- function(city, aoi_name, tiles_aoi, infra, scenario, 
   scenario_cool_roof_area  <- sum(cool_roofs_scenario$area_m2)
   technical_cool_roof_area <- sum(buildings_vect$area_m2)
   
-  alb_target_val      <- ach$target
-  alb_target_low_val  <- ach$target_low
-  alb_target_high_val <- ach$target_high
+  refl_target_val      <- ach$target
+  refl_target_low_val  <- ach$target_low
+  refl_target_high_val <- ach$target_high
   
-  baseline_reflectivity  <- mean(values(baseline_albedo), na.rm = TRUE) 
-  scenario_reflectivity  <- mean(values(scenario_albedo), na.rm = TRUE) 
-  achievable_reflectivity <- mean(values(ach_albedo), na.rm = TRUE) 
+  baseline_reflectivity  <- mean(values(baseline_refl), na.rm = TRUE) 
+  scenario_reflectivity  <- mean(values(scenario_refl), na.rm = TRUE) 
+  achievable_reflectivity <- mean(values(ach_refl), na.rm = TRUE) 
   
   baseline_mean_air_temp_1200 <- baseline_met_data |> filter(Hour == 12) |> pull(Temperature)
   baseline_mean_air_temp_1500 <- baseline_met_data |> filter(Hour == 15) |> pull(Temperature)
@@ -708,9 +708,9 @@ calc_cool_roofs_metrics <- function(city, aoi_name, tiles_aoi, infra, scenario, 
       "mean_air_temp_1500_change_impact_area"
     ),
     value = c(
-      alb_target_val,
-      alb_target_high_val,
-      alb_target_low_val,
+      refl_target_val,
+      refl_target_high_val,
+      refl_target_low_val,
       achievable_reflectivity,
       100,
       baseline_cool_roof_area,
@@ -1124,16 +1124,16 @@ calc_cool_roofs_trees_metrics <- function(city, aoi_name, tiles_aoi, infra, scen
   tree_cover_achievable_ped <- target_coverage * 100
   
   # Cool roof layers
-  baseline_albedo <- as_percent(load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/reflectivity__baseline__baseline.tif"), cells))
-  scenario_albedo <- as_percent(load_scenario_albedo(tiles_aoi, scenario_folder, baseline_folder, infra, scenario, cells))
+  baseline_refl <- as_reflectivity(load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/reflectivity__baseline__baseline.tif"), cells))
+  scenario_refl <- as_reflectivity(load_scenario_reflectivity(tiles_aoi, scenario_folder, baseline_folder, infra, scenario, cells))
   buildings <- load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/building-areas__baseline__baseline.tif"), cells) |> subst(0, NA)
   
-  baseline_albedo <- baseline_albedo |> crop(aoi) |> mask(aoi)
-  scenario_albedo <- scenario_albedo |> crop(aoi) |> mask(aoi)
+  baseline_refl <- baseline_refl |> crop(aoi) |> mask(aoi)
+  scenario_refl <- scenario_refl |> crop(aoi) |> mask(aoi)
   buildings       <- buildings       |> crop(aoi) |> mask(aoi)
   
-  ach <- achievable_albedo_rast(city, baseline_albedo, buildings, baseline_folder, tiles_aoi, cells)
-  ach_albedo      <- ach$rast        |> crop(aoi) |> mask(aoi)
+  ach <- achievable_reflectivity_rast(city, baseline_refl, buildings, baseline_folder, tiles_aoi, cells)
+  ach_refl      <- ach$rast        |> crop(aoi) |> mask(aoi)
   
   buildings_vect <- load_cool_roof_buildings(tiles_aoi, scenario_folder, infra, scenario, aoi, cells) |>
     st_drop_geometry()
@@ -1149,13 +1149,13 @@ calc_cool_roofs_trees_metrics <- function(city, aoi_name, tiles_aoi, infra, scen
   scenario_cool_roof_area  <- sum(cool_roofs_scenario$area_m2)
   technical_cool_roof_area <- sum(buildings_vect$area_m2)
   
-  alb_target_val      <- ach$target
-  alb_target_low_val  <- ach$target_low
-  alb_target_high_val <- ach$target_high
+  refl_target_val      <- ach$target
+  refl_target_low_val  <- ach$target_low
+  refl_target_high_val <- ach$target_high
   
-  baseline_reflectivity   <- mean(values(baseline_albedo), na.rm = TRUE)
-  scenario_reflectivity   <- mean(values(scenario_albedo), na.rm = TRUE)
-  achievable_reflectivity <- mean(values(ach_albedo),      na.rm = TRUE)
+  baseline_reflectivity   <- mean(values(baseline_refl), na.rm = TRUE)
+  scenario_reflectivity   <- mean(values(scenario_refl), na.rm = TRUE)
+  achievable_reflectivity <- mean(values(ach_refl),      na.rm = TRUE)
   
   baseline_mean_air_temp_1200 <- baseline_met_data |> filter(Hour == 12) |> pull(Temperature)
   baseline_mean_air_temp_1500 <- baseline_met_data |> filter(Hour == 15) |> pull(Temperature)
@@ -1226,9 +1226,9 @@ calc_cool_roofs_trees_metrics <- function(city, aoi_name, tiles_aoi, infra, scen
       scenario_cool_roof_area,
       technical_cool_roof_area,
       scenario_cool_roof_area - baseline_cool_roof_area,
-      alb_target_val,
-      alb_target_low_val,
-      alb_target_high_val,
+      refl_target_val,
+      refl_target_low_val,
+      refl_target_high_val,
       baseline_reflectivity,
       scenario_reflectivity,
       achievable_reflectivity,

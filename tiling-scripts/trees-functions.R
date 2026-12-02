@@ -134,7 +134,7 @@ create_plantable_area <- function(lulc, pedestrian_area, binary_tree_cover, open
   
   builds_buff <- builds %>% 
     subst(0, NA) %>% 
-    buffer(5)
+    terra::buffer(5)
   
   builds_buff <- abs(builds_buff - builds - 1) 
   
@@ -267,7 +267,7 @@ create_plantable_area_all_roads <- function(
   
   builds_buff <- builds %>%
     subst(0, NA) %>%
-    buffer(5)
+    terra::buffer(5)
   
   builds_buff <- abs(builds_buff - builds - 1)
   

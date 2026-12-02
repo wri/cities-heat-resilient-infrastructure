@@ -944,10 +944,11 @@ plant_in_gridcell_fast <- function(grid_index, aoi_grid, target_coverage, min_di
     # Check existence using your existing helper (returns NULL on missing)
     existing <- tryCatch(st_read(path, quiet = TRUE), error = function(e) NULL)
     
+    pts <- stamp_tree_points(pts)
     combined <- if (is.null(existing) || nrow(existing) == 0) {
       pts
     } else {
-      rbind(existing, pts)
+      dplyr::bind_rows(existing, pts)
     }
     
     write_s3(combined, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/new-tree-points__trees__{scenario}.geojson"))
@@ -977,6 +978,13 @@ generate_tree_scenario <- function(city = city,
   if (is.na(resume_from_id) || resume_from_id < 1) resume_from_id <- 1L
   is_resume <- resume_from_id > 1L
   if (is_resume) message("Resuming tree generation from aoi_grid ID ", resume_from_id)
+  
+  # A fresh run starts a new run id and clears per-tile point files left by an
+  # earlier run; a resume keeps its files and appends to them.
+  if (!is_resume) {
+    start_tree_run()
+    clear_tile_tree_points(bucket, scenario_folder, scenario)
+  }
   
   if (!is_resume){
     roads_vector <- st_read_parquet(glue("{open_urban_aws_http}/roads/roads_all.parquet"), quiet = TRUE) %>% 

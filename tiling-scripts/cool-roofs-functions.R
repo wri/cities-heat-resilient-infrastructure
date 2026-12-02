@@ -5,17 +5,22 @@ library(exactextractr)
 
 source(here("tiling-scripts", "utils.R"))
 
-calc_air_temp_delta <- function(city, scenario, aoi, aoi_name){
+# bucket_prefix is the top-level folder in the bucket (e.g. "city_projects" or
+# "city_projects_CORRECT"). All reads and writes use it, so a run on a copy never
+# touches the original folder.
+calc_air_temp_delta <- function(city, scenario, aoi, aoi_name, bucket_prefix = "city_projects"){
   
   # list tiles
-  scenario_path <- glue("city_projects/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}")
+  scenario_path <- glue("{bucket_prefix}/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}")
   tiles <- list_tiles(glue("s3://wri-cities-tcm/{scenario_path}"))
   
   # load and merge scenario
   scenario_alb_diff <- load_and_merge(glue("https://wri-cities-tcm.s3.us-east-1.amazonaws.com/{scenario_path}/{tiles}/ccl_layers/albedo__cool-roofs__{scenario}__vs-baseline.tif"))
   
-  # Calculate albedo delta
-  alb_delta <- global(mask(scenario_alb_diff, aoi), fun = "mean", na.rm = TRUE)$mean
+  # The saved change map is reflectivity (0-100). The air temperature rule below
+  # is written for albedo (0-1), so convert before using it.
+  refl_delta <- global(mask(scenario_alb_diff, aoi), fun = "mean", na.rm = TRUE)$mean
+  alb_delta <- refl_delta / 100
   
   ###### CALCULATE TEMP CHAGE ######
   # from Krayenhoff et al. 2021 DOI 10.1088/1748-9326/abdcf1
@@ -36,10 +41,10 @@ calc_air_temp_delta <- function(city, scenario, aoi, aoi_name){
   )
   
   write_s3(air_temp_reductions, 
-           glue("wri-cities-tcm/city_projects/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}/metadata/met_files/air_temp_reductions.csv"))
+           glue("wri-cities-tcm/{bucket_prefix}/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}/metadata/met_files/air_temp_reductions.csv"))
   
   # Modify the met file with the updated air temperatures
-  met_path <- glue("https://wri-cities-tcm.s3.us-east-1.amazonaws.com/city_projects/{city}/{aoi_name}/scenarios/baseline/baseline/metadata/met_files/met_era5_hottest_days.csv")
+  met_path <- glue("https://wri-cities-tcm.s3.us-east-1.amazonaws.com/{bucket_prefix}/{city}/{aoi_name}/scenarios/baseline/baseline/metadata/met_files/met_era5_hottest_days.csv")
   lines <- readLines(met_path, warn = FALSE)
   
   line1 <- lines[1]  # keep as-is
@@ -62,7 +67,7 @@ calc_air_temp_delta <- function(city, scenario, aoi, aoi_name){
   new_lines <- c(line1, line2, line3, readLines(tmp_rows, warn = FALSE))
   writeLines(new_lines, tmp_out, useBytes = TRUE)
   
-  out_s3 <- glue("s3://wri-cities-tcm/city_projects/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}/metadata/met_files/reduced_temps.csv")
+  out_s3 <- glue("s3://wri-cities-tcm/{bucket_prefix}/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}/metadata/met_files/reduced_temps.csv")
   
   # ---- upload to S3 ----
   res <- system2(
@@ -231,7 +236,8 @@ update_albedo <- function(city = city,
 
       print(glue("{t} albedo rasters saved for {scenario}"))
 
-      calc_air_temp_delta(city, scenario, aoi, aoi_name)
+      calc_air_temp_delta(city, scenario, aoi, aoi_name,
+                          bucket_prefix = sub("/.*", "", city_folder))
     }
     
   }

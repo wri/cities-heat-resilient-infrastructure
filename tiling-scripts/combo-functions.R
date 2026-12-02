@@ -53,7 +53,7 @@ cool_roof_tree_combo <- function(city,
     pull(scenario) %>% 
     str_c(collapse = "_")
   
-  combo_scenario_folder <- glue("city_projects/{city}/{aoi_name}/scenarios/{infra_combined}/{scenario_combined}")
+  combo_scenario_folder <- glue("{city_folder}/scenarios/{infra_combined}/{scenario_combined}")
   
   # Copy new tree points
   system2("aws", c("s3", "cp", 

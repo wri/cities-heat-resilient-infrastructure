@@ -58,14 +58,26 @@ read_unbuffered_tile_grid <- function(aws_http, baseline_folder) {
 # tiles and saves shade-distance-{time}__{infra}__{scenario}.tif per tile. When
 # `baseline_folder` is given (scenarios), the change from baseline is saved too.
 # `cells` is the unbuffered tile grid (an sf object with a tile_name column).
+#
+# `tiles` are the tiles that get distance layers. `context_tiles` (default: the
+# same) also feed the calculation: where the scenario has no shade map for a
+# context tile (for example a shade structure scenario, modelled only on park
+# tiles), the baseline shade map stands in, because the scenario leaves shade
+# there unchanged.
 write_shade_distance <- function(bucket, aws_http, folder, infra, scenario, tiles, cells,
                                  baseline_folder = NULL,
+                                 context_tiles = tiles,
                                  times = c("1200", "1500", "1800")) {
+  context_tiles <- union(tiles, context_tiles)
   for (h in times) {
     rasts <- list()
-    for (t in tiles) {
+    for (t in context_tiles) {
       r <- tryCatch(rast_retry(glue("{aws_http}/{folder}/{t}/ccl_layers/shade-{h}__{infra}__{scenario}.tif")),
                     error = function(e) NULL)
+      if (is.null(r) && !is.null(baseline_folder) && !(t %in% tiles)) {
+        r <- tryCatch(rast_retry(glue("{aws_http}/{baseline_folder}/{t}/ccl_layers/shade-{h}__baseline__baseline.tif")),
+                      error = function(e) NULL)
+      }
       if (is.null(r)) { message("  [shade distance] no shade map for ", t, " at ", h, "; not used"); next }
       rasts[[t]] <- r
     }
@@ -77,13 +89,13 @@ write_shade_distance <- function(bucket, aws_http, folder, infra, scenario, tile
     })
     names(squares) <- names(rasts)
     # squares of tiles without a shade map still count as neighbours
-    missing <- setdiff(cells$tile_name[cells$tile_name %in% tiles], names(rasts))
+    missing <- setdiff(cells$tile_name[cells$tile_name %in% context_tiles], names(rasts))
     all_squares <- squares
     for (m in missing) all_squares[[m]] <- as.vector(terra::ext(terra::vect(sf::st_transform(cells[cells$tile_name == m, ], crs_txt))))
 
     dists <- shade_distance_stitched(rasts, all_squares)
 
-    for (t in names(dists)) {
+    for (t in intersect(names(dists), tiles)) {
       write_s3(dists[[t]], glue("{bucket}/{folder}/{t}/ccl_layers/shade-distance-{h}__{infra}__{scenario}.tif"))
       if (!is.null(baseline_folder)) {
         base_d <- rast_retry(glue("{aws_http}/{baseline_folder}/{t}/ccl_layers/shade-distance-{h}__baseline__baseline.tif"))

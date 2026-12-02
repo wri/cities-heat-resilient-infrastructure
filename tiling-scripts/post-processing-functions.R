@@ -91,7 +91,8 @@ process_tcm_layers <- function(baseline_folder, infra, scenario, scenario_folder
   write_shade_distance("wri-cities-tcm", aws_http, scenario_folder, infra, scenario,
                        intersect(tiles, baseline_tiles),
                        read_unbuffered_tile_grid(aws_http, baseline_folder),
-                       baseline_folder = baseline_folder)
+                       baseline_folder = baseline_folder,
+                       context_tiles = baseline_tiles)
   
 }
 
@@ -209,7 +210,8 @@ shade_structure_post_processing <- function(baseline_folder,
   write_shade_distance("wri-cities-tcm", aws_http, scenario_folder, infra, scenario,
                        intersect(tiles, baseline_tiles),
                        read_unbuffered_tile_grid(aws_http, baseline_folder),
-                       baseline_folder = baseline_folder)
+                       baseline_folder = baseline_folder,
+                       context_tiles = baseline_tiles)
   
 }
 

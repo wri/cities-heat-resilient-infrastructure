@@ -69,25 +69,18 @@ load_scenario_reflectivity <- function(tiles, scenario_folder, baseline_folder, 
   cover(extend(merged, base) |> crop(base), base)
 }
 
-# Distance to the nearest shade, computed once over the mosaic of every tile so
-# that shade in a neighbouring tile counts. Scenario tiles replace baseline
-# tiles where the scenario was run. This is how the baseline, tree and shade
-# structure distance layers were built.
+# Distance to the nearest shade, read from the saved shade-distance layers, which
+# are calculated once across all tiles where the layers are made
+# (write_shade_distance in shade-distance-functions.R). Scenario tiles are laid
+# over the baseline where the scenario was run.
 shade_distance_rast <- function(time, baseline_folder, infra = NULL, scenario = NULL,
-                                scenario_folder = NULL) {
-  paths <- function(folder, inf, sc) {
-    tiles <- list_tiles(glue("s3://wri-cities-tcm/{folder}"))
-    setNames(glue("{aws_http}/{folder}/{tiles}/ccl_layers/shade-{time}__{inf}__{sc}.tif"), tiles)
-  }
-  p <- paths(baseline_folder, "baseline", "baseline")
-  if (!is.null(scenario_folder)) {
-    sc <- paths(scenario_folder, infra, scenario)
-    sc <- sc[names(sc) %in% names(p)]
-    p[names(sc)] <- sc
-  }
-  rasters <- lapply(p[order(names(p))], read_layer)
-  shade <- if (length(rasters) == 1) rasters[[1]] else merge_retry(unname(rasters))
-  distance(subst(shade > 0, 0, NA))
+                                scenario_folder = NULL, cells) {
+  base_tiles <- list_tiles(glue("s3://wri-cities-tcm/{baseline_folder}"))
+  base <- load_tiles(glue("{aws_http}/{baseline_folder}/{base_tiles}/ccl_layers/shade-distance-{time}__baseline__baseline.tif"), cells)
+  if (is.null(scenario_folder)) return(base)
+  sc_tiles <- intersect(list_tiles(glue("s3://wri-cities-tcm/{scenario_folder}")), base_tiles)
+  sc <- load_tiles(glue("{aws_http}/{scenario_folder}/{sc_tiles}/ccl_layers/shade-distance-{time}__{infra}__{scenario}.tif"), cells)
+  mosaic(sc, base, fun = "first")
 }
 
 read_met <- function(scenario_folder, file) {
@@ -288,7 +281,7 @@ calc_baseline_metrics <- function(city, aoi_name, tiles_aoi, bucket_prefix = "ci
     
     baseline_utci_rast <- load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/utci-{time}__baseline__baseline.tif"), cells) |> crop(aoi) |> mask(aoi)
     
-    baseline_shade_dist_rast <- shade_distance_rast(time, baseline_folder) |>
+    baseline_shade_dist_rast <- shade_distance_rast(time, baseline_folder, cells = cells) |>
       crop(aoi) |> crop(template_rast) |> mask(aoi) |> mask(template_rast)
     
     baseline_utci_cat_rast <- load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/utci-cat-{time}__baseline__baseline.tif"), cells) |> crop(aoi) |> mask(aoi)
@@ -424,10 +417,10 @@ calc_street_tree_metrics <- function(city, aoi_name, tiles_aoi, infra, scenario,
     
     scenario_utci_rast <- load_tiles(glue("{aws_http}/{scenario_folder}/{tiles_aoi}/ccl_layers/utci-{time}__{infra}__{scenario}.tif"), cells) |> crop(aoi) |> mask(aoi)
     
-    baseline_shade_dist_rast <- shade_distance_rast(time, baseline_folder) |>
+    baseline_shade_dist_rast <- shade_distance_rast(time, baseline_folder, cells = cells) |>
       crop(aoi) |> crop(template_rast) |> mask(aoi) |> mask(template_rast)
     
-    scenario_shade_dist_rast <- shade_distance_rast(time, baseline_folder, infra, scenario, scenario_folder) |>
+    scenario_shade_dist_rast <- shade_distance_rast(time, baseline_folder, infra, scenario, scenario_folder, cells = cells) |>
       crop(aoi) |> crop(template_rast) |> mask(aoi) |> mask(template_rast)
     
     utci_diff_rast <- load_tiles(glue("{aws_http}/{scenario_folder}/{tiles_aoi}/ccl_layers/utci-{time}__{infra}__{scenario}__vs-baseline.tif"), cells) |> crop(aoi) |> mask(aoi)
@@ -855,10 +848,10 @@ calc_shade_structures_metrics <- function(city, aoi_name, tiles_aoi, infra, scen
     scenario_shade_rast <- mosaic(scenario_shade_rast, baseline_shade_rast, fun = "first") |> 
       crop(aoi) |> mask(aoi)
     
-    baseline_shade_dist_rast <- shade_distance_rast(time, baseline_folder) |>
+    baseline_shade_dist_rast <- shade_distance_rast(time, baseline_folder, cells = cells) |>
       crop(aoi) |> crop(template_rast) |> mask(aoi) |> mask(template_rast)
     
-    scenario_shade_dist_rast <- shade_distance_rast(time, baseline_folder, infra, scenario, scenario_folder) |>
+    scenario_shade_dist_rast <- shade_distance_rast(time, baseline_folder, infra, scenario, scenario_folder, cells = cells) |>
       crop(aoi) |> crop(template_rast) |> mask(aoi) |> mask(template_rast)
 
     # Change = scenario minus baseline, calculated like the other metrics: the
@@ -997,10 +990,10 @@ calc_cool_roofs_trees_metrics <- function(city, aoi_name, tiles_aoi, infra, scen
     
     scenario_utci_rast <- load_tiles(glue("{aws_http}/{scenario_folder}/{tiles_aoi}/ccl_layers/utci-{time}__{infra}__{scenario}.tif"), cells) |> crop(aoi) |> mask(aoi)
     
-    baseline_shade_dist_rast <- shade_distance_rast(time, baseline_folder) |>
+    baseline_shade_dist_rast <- shade_distance_rast(time, baseline_folder, cells = cells) |>
       crop(aoi) |> crop(template_rast) |> mask(aoi) |> mask(template_rast)
     
-    scenario_shade_dist_rast <- shade_distance_rast(time, baseline_folder, infra, scenario, scenario_folder) |>
+    scenario_shade_dist_rast <- shade_distance_rast(time, baseline_folder, infra, scenario, scenario_folder, cells = cells) |>
       crop(aoi) |> crop(template_rast) |> mask(aoi) |> mask(template_rast)
     
     utci_diff_rast <- load_tiles(glue("{aws_http}/{scenario_folder}/{tiles_aoi}/ccl_layers/utci-{time}__{infra}__{scenario}__vs-baseline.tif"), cells) |> crop(aoi) |> mask(aoi)

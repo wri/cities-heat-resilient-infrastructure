@@ -107,7 +107,7 @@ download_cool_roof_data <- function(city, aoi_name, scenario, baseline_folder, t
       glue("{baseline_tile}/raster_files/cif_tree_canopy.tif"),
       
       # scenario layers
-      glue("{scenario_tile}/ccl_layers/albedo__cool-roofs__{scenario}.tif")
+      glue("{scenario_tile}/raster_files/albedo__cool-roofs__{scenario}.tif")
       
     )
     
@@ -295,7 +295,7 @@ downlaod_cool_roof_tree_data <- function(city, aoi_name, scenario, baseline_fold
       glue("{baseline_tile}/raster_files/cif_open_urban.tif"),
       
       # scenario layers
-      glue("{scenario_tile}/ccl_layers/albedo__cool-roofs_trees__{scenario}.tif"),
+      glue("{scenario_tile}/raster_files/albedo__cool-roofs_trees__{scenario}.tif"),
       glue("{tree_scenario_tile}/raster_files/tree_canopy.tif")
       
     )

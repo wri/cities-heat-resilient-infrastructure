@@ -83,6 +83,13 @@ calc_air_temp_delta <- function(city, scenario, aoi, aoi_name, bucket_prefix = "
   
 }
 
+# The model reads albedo on a 0-1 scale from raster_files; ccl_layers holds the
+# same map as reflectivity (0-100). Write the 0-1 copy the model is run with.
+write_model_albedo <- function(reflectivity, bucket, scenario_folder, t, scenario) {
+  ensure_s3_prefix(bucket, glue("{scenario_folder}/{t}/raster_files"))
+  write_s3(reflectivity / 100, glue("{bucket}/{scenario_folder}/{t}/raster_files/albedo__cool-roofs__{scenario}.tif"))
+}
+
 update_albedo <- function(city = city,
                           aoi = aoi,
                           aoi_name = aoi_name,
@@ -149,6 +156,7 @@ update_albedo <- function(city = city,
 
         # Write raster
         write_s3(reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/reflectivity__cool-roofs__{s}.tif"))
+        write_model_albedo(reflectivity, bucket, scenario_folder, t, s)
 
         diff_reflectivity <- reflectivity
         values(diff_reflectivity) <- 0
@@ -217,6 +225,7 @@ update_albedo <- function(city = city,
       if (nrow(tile_buildings_s) == 0) {
         # Write raster
         write_s3(reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/reflectivity__cool-roofs__{scenario}.tif"))
+        write_model_albedo(reflectivity, bucket, scenario_folder, t, scenario)
 
         diff_reflectivity <- reflectivity
         values(diff_reflectivity) <- 0
@@ -244,6 +253,7 @@ update_albedo <- function(city = city,
 
       # Write raster
       write_s3(updated_reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/reflectivity__cool-roofs__{scenario}.tif"))
+      write_model_albedo(updated_reflectivity, bucket, scenario_folder, t, scenario)
       write_s3(diff_reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/reflectivity__cool-roofs__{scenario}__vs-baseline.tif"))
 
       print(glue("{t} albedo rasters saved for {scenario}"))

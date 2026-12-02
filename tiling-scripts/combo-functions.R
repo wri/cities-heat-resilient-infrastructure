@@ -82,6 +82,9 @@ cool_roof_tree_combo <- function(city,
     ensure_s3_prefix("wri-cities-tcm", glue("{combo_scenario_folder}/{tile}/ccl_layers"))
     write_s3(updated_albedo, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/ccl_layers/reflectivity__{infra_combined}__{scenario_combined}.tif"))
     write_s3(diff_albedo, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/ccl_layers/reflectivity__{infra_combined}__{scenario_combined}__vs-baseline.tif"))
+    # 0-1 albedo copy that the model is run with
+    ensure_s3_prefix("wri-cities-tcm", glue("{combo_scenario_folder}/{tile}/raster_files"))
+    write_s3(updated_albedo / 100, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/raster_files/albedo__{infra_combined}__{scenario_combined}.tif"))
     
     # Copy tree scenario ccl layers
     tree_ccl_layers <- c(glue("new-tree-cover__{tree_scenario$infra}__{tree_scenario$scenario}.tif"),

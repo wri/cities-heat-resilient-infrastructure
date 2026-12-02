@@ -57,9 +57,9 @@ load_tiles <- function(paths, cells) {
 # changed (a few tiles were never updated), so a changed value from any tile
 # wins over an unchanged one, with the tile's own footprint taking precedence.
 load_scenario_albedo <- function(tiles, scenario_folder, baseline_folder, infra, scenario, cells) {
-  base_paths <- glue("{aws_http}/{baseline_folder}/{tiles}/ccl_layers/albedo__baseline__baseline.tif")
+  base_paths <- glue("{aws_http}/{baseline_folder}/{tiles}/ccl_layers/reflectivity__baseline__baseline.tif")
   changed <- map2(tiles, base_paths, function(t, base_path) {
-    scen <- read_layer(glue("{aws_http}/{scenario_folder}/{t}/ccl_layers/albedo__{infra}__{scenario}.tif"))
+    scen <- read_layer(glue("{aws_http}/{scenario_folder}/{t}/ccl_layers/reflectivity__{infra}__{scenario}.tif"))
     ifel(abs(scen - read_layer(base_path)) > 0.001, scen, NA)
   })
   own <- map2(changed, tiles, function(r, t) crop(r, ext(vect(st_transform(cells[cells$tile_name == t, ], crs(r))))))
@@ -624,7 +624,7 @@ calc_cool_roofs_metrics <- function(city, aoi_name, tiles_aoi, infra, scenario, 
   
   date <- baseline_met_data |> slice(1) |> mutate(date = glue("{Year}_{Month}_{Day}")) |> pull(date)
   
-  baseline_albedo <- as_percent(load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/albedo__baseline__baseline.tif"), cells))
+  baseline_albedo <- as_percent(load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/reflectivity__baseline__baseline.tif"), cells))
   scenario_albedo <- as_percent(load_scenario_albedo(tiles_aoi, scenario_folder, baseline_folder, infra, scenario, cells))
   buildings <- load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/building-areas__baseline__baseline.tif"), cells) |> subst(0, NA)
   
@@ -1124,7 +1124,7 @@ calc_cool_roofs_trees_metrics <- function(city, aoi_name, tiles_aoi, infra, scen
   tree_cover_achievable_ped <- target_coverage * 100
   
   # Cool roof layers
-  baseline_albedo <- as_percent(load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/albedo__baseline__baseline.tif"), cells))
+  baseline_albedo <- as_percent(load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/reflectivity__baseline__baseline.tif"), cells))
   scenario_albedo <- as_percent(load_scenario_albedo(tiles_aoi, scenario_folder, baseline_folder, infra, scenario, cells))
   buildings <- load_tiles(glue("{aws_http}/{baseline_folder}/{tiles_aoi}/ccl_layers/building-areas__baseline__baseline.tif"), cells) |> subst(0, NA)
   

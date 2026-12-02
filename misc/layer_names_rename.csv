@@ -7,7 +7,7 @@ baseline,baseline,baseline,,shade-1200__baseline__baseline,tif,shade_1200_baseli
 baseline,baseline,baseline,,shade-1800__baseline__baseline,tif,shade_1800_baseline
 baseline,baseline,baseline,,tree-cover__baseline__baseline,tif,tree_cover_baseline
 baseline,baseline,baseline,,tree-points__baseline__baseline,geojson,tree_points_baseline
-baseline,baseline,baseline,,albedo__baseline__baseline,tif,albedo_baseline
+baseline,baseline,baseline,,reflectivity__baseline__baseline,tif,albedo_baseline
 baseline,baseline,baseline,,pedestrian-areas__baseline__baseline,tif,pedestrian_areas
 baseline,baseline,baseline,,parks__baseline__baseline,geojson,parks
 baseline,baseline,baseline,,building-areas__baseline__baseline,tif,buildings_areas
@@ -46,8 +46,8 @@ shade-structures,park-shade-structures,small-parks,,utci-1800__shade-structures_
 shade-structures,park-shade-structures,small-parks,,shade-1500__shade-structures__small-parks,tif,shade_1500_park_shade_achievable
 shade-structures,park-shade-structures,small-parks,,shade-1200__shade-structures__small-parks,tif,shade_1200_park_shade_achievable
 shade-structures,park-shade-structures,small-parks,,shade-1800__shade-structures__small-parks,tif,shade_1800_park_shade_achievable
-cool-roofs,cool-roofs,large-buildings,vs-baseline,albedo__cool-roofs__large-buildings__vs-baseline,tif,albedo_achievable_vs_baseline
-cool-roofs,cool-roofs,large-buildings,,albedo__cool-roofs__large-buildings,tif,albedo_cool_roofs_achievable
+cool-roofs,cool-roofs,large-buildings,vs-baseline,reflectivity__cool-roofs__large-buildings__vs-baseline,tif,albedo_achievable_vs_baseline
+cool-roofs,cool-roofs,large-buildings,,reflectivity__cool-roofs__large-buildings,tif,albedo_cool_roofs_achievable
 cool-roofs,cool-roofs,large-buildings,,metrics__cool-roofs__large-buildings,csv,scenario-metrics
 cool-roofs,cool-roofs,large-buildings,vs-baseline,utci-1500__cool-roofs__large-buildings__vs-baseline,tif,utci_1500_cool_roofs_achievable_vs_baseline
 cool-roofs,cool-roofs,large-buildings,vs-baseline,utci-1200__cool-roofs__large-buildings__vs-baseline,tif,utci_1200_cool_roofs_achievable_vs_baseline
@@ -55,8 +55,8 @@ cool-roofs,cool-roofs,large-buildings,vs-baseline,utci-1800__cool-roofs__large-b
 cool-roofs,cool-roofs,large-buildings,,utci-1500__cool-roofs__large-buildings,tif,utci_1500_cool_roofs_achievable
 cool-roofs,cool-roofs,large-buildings,,utci-1200__cool-roofs__large-buildings,tif,utci_1200_cool_roofs_achievable
 cool-roofs,cool-roofs,large-buildings,,utci-1800__cool-roofs__large-buildings,tif,utci_1800_cool_roofs_achievable
-trees_cool-roofs,street-trees-achievable-cool-roofs-all,pedestrian-achievable-90pctl_all-buildings,vs-baseline,albedo__trees_cool-roofs__pedestrian-achievable-90pctl_all-buildings__vs-baseline,tif,albedo_achievable_vs_baseline
-trees_cool-roofs,street-trees-achievable-cool-roofs-all,pedestrian-achievable-90pctl_all-buildings,,albedo__trees_cool-roofs__pedestrian-achievable-90pctl_all-buildings,tif,albedo_achievable-tree_cool-roofs-all
+trees_cool-roofs,street-trees-achievable-cool-roofs-all,pedestrian-achievable-90pctl_all-buildings,vs-baseline,reflectivity__trees_cool-roofs__pedestrian-achievable-90pctl_all-buildings__vs-baseline,tif,albedo_achievable_vs_baseline
+trees_cool-roofs,street-trees-achievable-cool-roofs-all,pedestrian-achievable-90pctl_all-buildings,,reflectivity__trees_cool-roofs__pedestrian-achievable-90pctl_all-buildings,tif,albedo_achievable-tree_cool-roofs-all
 trees_cool-roofs,street-trees-achievable-cool-roofs-all,pedestrian-achievable-90pctl_all-buildings,vs-baseline,utci-1500__trees_cool-roofs__pedestrian-achievable-90pctl_all-buildings__vs-baseline,tif,utci_1500_street_trees_cool_roofs_achievable_vs_baseline
 trees_cool-roofs,street-trees-achievable-cool-roofs-all,pedestrian-achievable-90pctl_all-buildings,vs-baseline,utci-1200__trees_cool-roofs__pedestrian-achievable-90pctl_all-buildings__vs-baseline,tif,utci_1200_street_trees_cool_roofs_achievable_vs_baseline
 trees_cool-roofs,street-trees-achievable-cool-roofs-all,pedestrian-achievable-90pctl_all-buildings,vs-baseline,utci-1800__trees_cool-roofs__pedestrian-achievable-90pctl_all-buildings__vs-baseline,tif,utci_1800_street_trees_cool_roofs_achievable_vs_baseline

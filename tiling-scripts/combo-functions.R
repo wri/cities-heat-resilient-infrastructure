@@ -63,8 +63,8 @@ cool_roof_tree_combo <- function(city,
   
   for (tile in tiles_aoi){
     
-    baseline_albedo <- rast_retry(glue("{aws_http}/{baseline_folder}/{tile}/ccl_layers/albedo__baseline__baseline.tif"))
-    cool_roof_albedo <- rast_retry(glue("{aws_http}/{cool_roof_scenario_folder}/{tile}/ccl_layers/albedo__{cool_roof_scenario$infra}__{cool_roof_scenario$scenario}.tif"))
+    baseline_albedo <- rast_retry(glue("{aws_http}/{baseline_folder}/{tile}/ccl_layers/reflectivity__baseline__baseline.tif"))
+    cool_roof_albedo <- rast_retry(glue("{aws_http}/{cool_roof_scenario_folder}/{tile}/ccl_layers/reflectivity__{cool_roof_scenario$infra}__{cool_roof_scenario$scenario}.tif"))
     
     baseline_tree_cover <- rast_retry(glue("{aws_http}/{baseline_folder}/{tile}/ccl_layers/tree-cover__baseline__baseline.tif"))
     new_tree_cover <- rast_retry(glue("{aws_http}/{tree_scenario_folder}/{tile}/ccl_layers/new-tree-cover__{tree_scenario$infra}__{tree_scenario$scenario}.tif"))
@@ -80,8 +80,8 @@ cool_roof_tree_combo <- function(city,
     diff_albedo <- updated_albedo - baseline_albedo
     
     ensure_s3_prefix("wri-cities-tcm", glue("{combo_scenario_folder}/{tile}/ccl_layers"))
-    write_s3(updated_albedo, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/ccl_layers/albedo__{infra_combined}__{scenario_combined}.tif"))
-    write_s3(diff_albedo, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/ccl_layers/albedo__{infra_combined}__{scenario_combined}__vs-baseline.tif"))
+    write_s3(updated_albedo, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/ccl_layers/reflectivity__{infra_combined}__{scenario_combined}.tif"))
+    write_s3(diff_albedo, glue("wri-cities-tcm/{combo_scenario_folder}/{tile}/ccl_layers/reflectivity__{infra_combined}__{scenario_combined}__vs-baseline.tif"))
     
     # Copy tree scenario ccl layers
     tree_ccl_layers <- c(glue("new-tree-cover__{tree_scenario$infra}__{tree_scenario$scenario}.tif"),

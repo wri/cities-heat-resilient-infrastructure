@@ -2,7 +2,7 @@
 ##############################
 
 # aoi__baseline__baseline.geojson
-# albedo__baseline__baseline.tif
+# reflectivity__baseline__baseline.tif
 # building-areas__baseline__baseline.tif
 # non-building-areas__baseline__baseline.tif
 # shade-1500__baseline__baseline.tif
@@ -77,7 +77,7 @@ save_baseline_layers <- function(city = city,
     
     # Albedo
     alb <- rast(glue("{aws_http}/{baseline_folder}/{t}/raster_files/cif_albedo_cloud_masked.tif")) * 100
-    write_s3(alb, glue("{bucket}/{baseline_folder}/{t}/ccl_layers/albedo__baseline__baseline.tif"))
+    write_s3(alb, glue("{bucket}/{baseline_folder}/{t}/ccl_layers/reflectivity__baseline__baseline.tif"))
 
     # Building areas
     lulc <- rast(glue("{aws_http}/{baseline_folder}/{t}/raster_files/cif_open_urban.tif"))

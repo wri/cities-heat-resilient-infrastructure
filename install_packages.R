@@ -2,6 +2,15 @@
 
 options(repos = c(CRAN = "https://cloud.r-project.org"))
 
+# fs, systemfonts, ragg, textshaping, xml2, curl, openssl, and arrow all need
+# system dev libraries (libuv, freetype, fontconfig, harfbuzz, fribidi,
+# libxml2, libcurl, openssl, arrow) to compile from source. chri.yml installs
+# prebuilt conda binaries for these so they're already satisfied here; this
+# is just a fallback in case fs still needs to build from source.
+if (identical(Sys.getenv("USE_BUNDLED_LIBUV"), "")) {
+  Sys.setenv(USE_BUNDLED_LIBUV = "1")
+}
+
 cran_packages <- c(
   "R.utils",
   "RANN",

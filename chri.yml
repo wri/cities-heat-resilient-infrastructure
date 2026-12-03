@@ -20,3 +20,17 @@ dependencies:
   - r-raster
   - r-units
   - r-exactextractr
+
+  # R packages whose source builds need system dev libraries (freetype,
+  # fontconfig, harfbuzz, fribidi, libuv, libxml2, libcurl, openssl, arrow)
+  # that aren't present by default on a fresh EC2 instance. Installed here
+  # as prebuilt conda-forge binaries so install_packages.R never compiles
+  # them from source.
+  - r-systemfonts
+  - r-ragg
+  - r-textshaping
+  - r-fs
+  - r-xml2
+  - r-curl
+  - r-openssl
+  - r-arrow

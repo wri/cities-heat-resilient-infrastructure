@@ -302,7 +302,17 @@ for (g in groups) {
   # folder structure
   city_folder     <- file.path("city_projects", city, aoi_name)
   baseline_folder <- file.path(city_folder, "scenarios", "baseline", "baseline")
-  
+
+  # Persist the AOI used for this (city, aoi_name) at its canonical location
+  # (city_projects/{CITY}/{AOI}/scenarios/baseline/baseline/aoi__baseline__baseline.geojson),
+  # unless aoi_path already points there (e.g. aoi_path=DEFAULT).
+  canonical_aoi_http <- paste0(aws_http, "/", baseline_folder, "/aoi__baseline__baseline.geojson")
+  if (!identical(aoi_path, canonical_aoi_http)) {
+    message("Saving AOI to s3://", bucket, "/", baseline_folder, "/aoi__baseline__baseline.geojson")
+    aoi_to_save <- st_read(aoi_path, quiet = TRUE)
+    write_s3(aoi_to_save, glue("{bucket}/{baseline_folder}/aoi__baseline__baseline.geojson"))
+  }
+
   # optional baseline copy
   block_copy_baseline_raw <- unique(g$copy_baseline_spec)[[1]]
   copy_baseline_setting <- if (is.na(block_copy_baseline_raw) || !nzchar(trimws(block_copy_baseline_raw))) {
@@ -337,13 +347,17 @@ for (g in groups) {
     src_base <- sprintf("s3://%s/%s/", bucket, sub("^/+", "", from_base))
     dst_base <- sprintf("s3://%s/%s/", bucket, sub("^/+", "", to_base))
     
-    # 1) Copy everything EXCEPT the AOI geojson and EXCEPT all tiles
-    message("SYNC (non-tile baseline) ", src_base, " -> ", dst_base)
+    # 1) Copy ONLY the metadata folder. Everything else at the baseline-folder
+    #    root (the AOI geojson, combined/aggregate rasters like
+    #    utci-1200-combined.tif, the data/ folder, etc.) is specific to the
+    #    SOURCE AOI's extent and must not be carried over to a different AOI.
+    #    Tiles are copied separately below, filtered to the new AOI.
+    message("SYNC (metadata only) ", src_base, " -> ", dst_base)
     system2("aws", c(
       "s3", "sync",
       src_base, dst_base,
-      "--exclude", "aoi__baseline__baseline.geojson",
-      "--exclude", "tile_*/*",
+      "--exclude", "*",
+      "--include", "metadata/*",
       "--only-show-errors"
     ))
     

@@ -1,3 +1,43 @@
+# Recover a GeoParquet file's true CRS straight from its embedded "geo" file
+# metadata (via arrow, reading only the footer/schema - no row data), rather
+# than relying on sfarrow's CRS parsing. sfarrow (as of 0.4.1) fails to parse
+# the CRS of GeoParquet files written with schema v1.0.0's PROJJSON format
+# (e.g. by geopandas) - st_read_parquet() silently returns st_crs() == NA for
+# those files even though they carry a valid, correctly-specified CRS.
+read_parquet_crs <- function(url) {
+  pf <- arrow::ParquetFileReader$create(url)
+  geo_raw <- pf$GetSchema()$metadata[["geo"]]
+  if (is.null(geo_raw)) return(sf::st_crs(NA))
+
+  geo <- jsonlite::fromJSON(geo_raw, simplifyVector = FALSE)
+  primary_col <- geo$primary_column %||% "geometry"
+  crs_field <- geo$columns[[primary_col]]$crs
+
+  # Per the GeoParquet spec, an absent/null crs field defaults to OGC:CRS84
+  # (WGS84 lon/lat).
+  if (is.null(crs_field)) return(sf::st_crs(4326))
+  if (is.character(crs_field)) return(sf::st_crs(crs_field))
+
+  # PROJJSON, parsed into a nested list by fromJSON(). st_crs() needs a plain
+  # character string here - jsonlite::toJSON()'s "json"-classed return value
+  # is silently rejected (treated as NA) rather than erroring.
+  sf::st_crs(as.character(jsonlite::toJSON(crs_field, auto_unbox = TRUE)))
+}
+
+# Read a GeoParquet vector, recovering its true CRS from file metadata (see
+# read_parquet_crs()) when sfarrow fails to parse it, then reproject.
+read_openurban_vec <- function(url, crs) {
+  vec <- sfarrow::st_read_parquet(url)
+  if (is.na(sf::st_crs(vec))) {
+    true_crs <- read_parquet_crs(url)
+    if (is.na(true_crs)) {
+      stop("No CRS in the file and none recoverable from its metadata: ", url)
+    }
+    sf::st_crs(vec) <- true_crs
+  }
+  sf::st_transform(vec, crs)
+}
+
 rast_retry <- function(path, attempts = 6, base_sleep = 0.5, quiet = FALSE) {
   last_err <- NULL
   

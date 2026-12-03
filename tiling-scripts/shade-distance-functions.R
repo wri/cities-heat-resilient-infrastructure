@@ -84,11 +84,20 @@ shade_distance_blocks <- function(read_shade, squares, tiles, block_size = 4, ri
       s[["xmax"]] > bx[1] - reach && s[["xmin"]] < bx[2] + reach &&
         s[["ymax"]] > by[1] - reach && s[["ymin"]] < by[2] + reach
     }, logical(1))]
-    rasts <- list()
-    for (t in context) { r <- read_shade(t); if (!is.null(r)) rasts[[t]] <- r }
-    block_tiles <- intersect(block_tiles, names(rasts))
-    if (length(block_tiles) == 0) next
-    d <- shade_distance_stitched(rasts, squares)
+    # reading is lazy, so a dropped connection can surface while calculating:
+    # read and calculate together, and try the block again a few times
+    d <- NULL
+    for (attempt in 1:4) {
+      d <- tryCatch({
+        rasts <- list()
+        for (t in context) { r <- read_shade(t); if (!is.null(r)) rasts[[t]] <- r }
+        block_tiles <- intersect(block_tiles, names(rasts))
+        if (length(block_tiles) == 0) list() else shade_distance_stitched(rasts, squares)
+      }, error = function(e) { message("  [shade distance] block failed (", attempt, "/4): ", conditionMessage(e)); Sys.sleep(5 * attempt); NULL })
+      if (!is.null(d)) break
+    }
+    if (is.null(d)) stop("shade distance block failed after 4 attempts: ", paste(block_tiles, collapse = ", "))
+    if (length(d) == 0) next
     if (is.null(on_block)) out[block_tiles] <- d[block_tiles]
     else { on_block(d[block_tiles]); out[block_tiles] <- NA }
   }

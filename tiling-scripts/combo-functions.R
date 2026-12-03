@@ -1,4 +1,6 @@
-update_reflectivity_with_trees <- function(cool_roofs, new_trees, tree_refl_iqr) {
+# `seed` makes the random draw repeatable: the same tile gives the same sampled
+# tree reflectivities every run. NULL keeps the draw random.
+update_reflectivity_with_trees <- function(cool_roofs, new_trees, tree_refl_iqr, seed = NULL) {
   
   # Get cell indices where new_trees is "on": non-NA and != 0
   nt_vals <- values(new_trees, mat = FALSE)
@@ -6,6 +8,7 @@ update_reflectivity_with_trees <- function(cool_roofs, new_trees, tree_refl_iqr)
   if (!length(on_idx)) return(cool_roofs)  # nothing to update
   
   # Sample one tree reflectivity per target cell (with replacement)
+  if (!is.null(seed)) set.seed(seed)
   sampled <- sample(tree_refl_iqr, size = length(on_idx), replace = TRUE)
   
   # Write into cool_roofs
@@ -76,7 +79,9 @@ cool_roof_tree_combo <- function(city,
     q <- quantile(tree_refl, probs = c(0.25, 0.75), na.rm = TRUE)
     tree_refl_iqr <- tree_refl[tree_refl >= q[1] & tree_refl <= q[2]]
     
-    updated_refl <- update_reflectivity_with_trees(cool_roof_refl, new_tree_cover, tree_refl_iqr)
+    # seed from the tile number, so a rerun of the same tile gives the same result
+    tile_seed <- as.integer(gsub("\\D", "", tile))
+    updated_refl <- update_reflectivity_with_trees(cool_roof_refl, new_tree_cover, tree_refl_iqr, seed = tile_seed)
     diff_refl <- updated_refl - baseline_refl
     
     ensure_s3_prefix("wri-cities-tcm", glue("{combo_scenario_folder}/{tile}/ccl_layers"))

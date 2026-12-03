@@ -117,15 +117,7 @@ load_cool_roof_buildings <- function(tiles_aoi, scenario_folder, infra, scenario
   b[lengths(st_intersects(b, st_union(st_make_valid(st_geometry(aoi))))) > 0, ]
 }
 
-# AOIs whose new-tree point files are corrupt (repeated and partial runs mixed
-# together), so scenario tree counts cannot be derived from them
-UNRELIABLE_NEW_TREE_POINTS <- "BRA-Teresina/accelerator_area_big"
-
 count_new_trees <- function(city, aoi_name, scenario_folder, infra, scenario, aoi) {
-  if (glue("{city}/{aoi_name}") %in% UNRELIABLE_NEW_TREE_POINTS) {
-    warning("New tree points are unreliable for ", city, "/", aoi_name, "; count set to NA", call. = FALSE)
-    return(NA_integer_)
-  }
   pts <- st_read(glue("{aws_http}/{scenario_folder}/new-tree-points__{infra}__{scenario}.geojson"), quiet = TRUE) |>
     st_transform(st_crs(aoi))
   nrow(st_filter(pts, aoi))

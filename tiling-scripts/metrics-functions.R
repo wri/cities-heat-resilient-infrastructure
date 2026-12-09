@@ -40,7 +40,13 @@ as_reflectivity <- function(x) {
 # ccl_layers are stored with a buffer, and a plain merge lets one tile's (less
 # reliable) buffer overwrite its neighbour's interior. Buffers are still used to
 # fill parts of the AOI that no tile footprint covers.
-load_tiles <- function(paths, cells) {
+# Model output (UTCI, UTCI categories, shade) is only used inside each tile's own
+# square: border pixels from a neighbouring tile never fill gaps (a tile that was not
+# run stays blank). Input layers (land cover, buildings, ...) may use the borders to
+# fill gaps. `fill_buffer` is chosen from the layer name unless given.
+is_model_output <- function(paths) any(grepl("/(utci|utci-cat|shade)-[0-9]{4}__", paths))
+
+load_tiles <- function(paths, cells, fill_buffer = !is_model_output(paths)) {
   full <- lapply(paths, read_layer)
   own <- map2(full, paths, function(r, p) {
     cell <- cells[cells$tile_name == str_extract(p, "tile_\\d+"), ]
@@ -49,7 +55,7 @@ load_tiles <- function(paths, cells) {
   })
   combine <- function(x) if (length(x) == 1) x[[1]] else merge_retry(x)
   buffered <- any(map2_lgl(full, own, ~ ncell(.x) > ncell(.y)))
-  if (!buffered) return(combine(own))
+  if (!buffered || !fill_buffer) return(combine(own))
   mosaic(combine(own), combine(full), fun = "first")
 }
 

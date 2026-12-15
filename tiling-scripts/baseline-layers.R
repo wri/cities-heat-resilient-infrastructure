@@ -2,7 +2,7 @@
 ##############################
 
 # aoi__baseline__baseline.geojson
-# albedo__baseline__baseline.tif
+# reflectivity__baseline__baseline.tif
 # building-areas__baseline__baseline.tif
 # non-building-areas__baseline__baseline.tif
 # shade-1500__baseline__baseline.tif
@@ -24,6 +24,7 @@ library(jsonlite)
 
 source(here("tiling-scripts", "utils.R"))
 source(here("tiling-scripts", "trees-functions.R"))
+source(here("tiling-scripts", "shade-distance-functions.R"))
 source(here("utils", "utci.R"))
 
 save_baseline_layers <- function(city = city,
@@ -88,7 +89,7 @@ save_baseline_layers <- function(city = city,
     
     # Albedo
     alb <- rast(glue("{aws_http}/{baseline_folder}/{t}/raster_files/cif_albedo_cloud_masked.tif")) * 100
-    write_s3(alb, glue("{bucket}/{baseline_folder}/{t}/ccl_layers/albedo__baseline__baseline.tif"))
+    write_s3(alb, glue("{bucket}/{baseline_folder}/{t}/ccl_layers/reflectivity__baseline__baseline.tif"))
 
     # Building areas
     lulc <- rast(glue("{aws_http}/{baseline_folder}/{t}/raster_files/cif_open_urban.tif"))
@@ -117,9 +118,6 @@ save_baseline_layers <- function(city = city,
     )
     write_s3(shade_1200, glue("{bucket}/{baseline_folder}/{t}/ccl_layers/shade-1200__baseline__baseline.tif"))
     
-    shade_1200 <- shade_1200 > 0
-    shade_1200_dist <- distance(shade_1200 %>% subst(0, NA))
-    write_s3(shade_1200_dist, glue("{bucket}/{baseline_folder}/{t}/ccl_layers/shade-distance-1200__baseline__baseline.tif"))
     
     shade_1500 <- rast(glue("{aws_http}/{baseline_folder}/{t}/tcm_results/met_era5_hottest_days/Shadow_{stamp}_1500D.tif"))
     shade_1500 <- ifel(
@@ -129,9 +127,6 @@ save_baseline_layers <- function(city = city,
     )
     write_s3(shade_1500, glue("{bucket}/{baseline_folder}/{t}/ccl_layers/shade-1500__baseline__baseline.tif"))
     
-    shade_1500 <- shade_1500 > 0
-    shade_1500_dist <- distance(shade_1500 %>% subst(0, NA))
-    write_s3(shade_1500_dist, glue("{bucket}/{baseline_folder}/{t}/ccl_layers/shade-distance-1500__baseline__baseline.tif"))
     
     shade_1800 <- rast(glue("{aws_http}/{baseline_folder}/{t}/tcm_results/met_era5_hottest_days/Shadow_{stamp}_1800D.tif"))
     shade_1800 <- ifel(
@@ -142,9 +137,6 @@ save_baseline_layers <- function(city = city,
     
     write_s3(shade_1800, glue("{bucket}/{baseline_folder}/{t}/ccl_layers/shade-1800__baseline__baseline.tif"))
     
-    shade_1800 <- shade_1800 > 0
-    shade_1800_dist <- distance(shade_1800 %>% subst(0, NA))
-    write_s3(shade_1800_dist, glue("{bucket}/{baseline_folder}/{t}/ccl_layers/shade-distance-1800__baseline__baseline.tif"))
 
     # times
     times <- c("1200", "1500", "1800")
@@ -220,6 +212,10 @@ save_baseline_layers <- function(city = city,
     city_folder <- glue("city_projects/{city}/{aoi_name}")
     process_trees(tree_canopy, city_folder, baseline_folder, t_id = t)
   }
+
+  # Distance to shade, calculated once across all tiles (not tile by tile)
+  write_shade_distance(bucket, aws_http, baseline_folder, "baseline", "baseline",
+                       tiles_s3, read_unbuffered_tile_grid(aws_http, baseline_folder))
 
   # Return the OpenUrban vector sources that could not be copied so the caller
   # can surface a single warning at the very end of the run.

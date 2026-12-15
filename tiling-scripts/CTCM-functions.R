@@ -107,7 +107,7 @@ download_cool_roof_data <- function(city, aoi_name, scenario, baseline_folder, t
       glue("{baseline_tile}/raster_files/cif_tree_canopy.tif"),
       
       # scenario layers
-      glue("{scenario_tile}/ccl_layers/albedo__cool-roofs__{scenario}.tif")
+      glue("{scenario_tile}/raster_files/albedo__cool-roofs__{scenario}.tif")
       
     )
     
@@ -295,7 +295,7 @@ downlaod_cool_roof_tree_data <- function(city, aoi_name, scenario, baseline_fold
       glue("{baseline_tile}/raster_files/cif_open_urban.tif"),
       
       # scenario layers
-      glue("{scenario_tile}/ccl_layers/albedo__cool-roofs_trees__{scenario}.tif"),
+      glue("{scenario_tile}/raster_files/albedo__cool-roofs_trees__{scenario}.tif"),
       glue("{tree_scenario_tile}/raster_files/tree_canopy.tif")
       
     )
@@ -695,7 +695,7 @@ run_cool_roof_tree_CTCM <- function(city, infra, scenario, aoi_name, aoi){
 }
 
 aws_sync_or_stop <- function(from, to, quiet = FALSE) {
-  args <- c("s3", "sync", paste0(from, "/"), to)
+  args <- c("s3", "sync", shQuote(paste0(from, "/")), shQuote(to))
   if (quiet) args <- c(args, "--only-show-errors")
   
   out <- system2("aws", args, stdout = TRUE, stderr = TRUE)

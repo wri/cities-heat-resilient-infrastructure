@@ -5,17 +5,22 @@ library(exactextractr)
 
 source(here("tiling-scripts", "utils.R"))
 
-calc_air_temp_delta <- function(city, scenario, aoi, aoi_name){
+# bucket_prefix is the top-level folder in the bucket (e.g. "city_projects" or
+# "city_projects_CORRECT"). All reads and writes use it, so a run on a copy never
+# touches the original folder.
+calc_air_temp_delta <- function(city, scenario, aoi, aoi_name, bucket_prefix = "city_projects"){
   
   # list tiles
-  scenario_path <- glue("city_projects/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}")
+  scenario_path <- glue("{bucket_prefix}/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}")
   tiles <- list_tiles(glue("s3://wri-cities-tcm/{scenario_path}"))
   
   # load and merge scenario
-  scenario_alb_diff <- load_and_merge(glue("https://wri-cities-tcm.s3.us-east-1.amazonaws.com/{scenario_path}/{tiles}/ccl_layers/albedo__cool-roofs__{scenario}__vs-baseline.tif"))
+  scenario_alb_diff <- load_and_merge(glue("https://wri-cities-tcm.s3.us-east-1.amazonaws.com/{scenario_path}/{tiles}/ccl_layers/reflectivity__cool-roofs__{scenario}__vs-baseline.tif"))
   
-  # Calculate albedo delta
-  alb_delta <- global(mask(scenario_alb_diff, aoi), fun = "mean", na.rm = TRUE)$mean
+  # The saved change map is reflectivity (0-100). The air temperature rule below
+  # is written for albedo (0-1), so convert before using it.
+  refl_delta <- global(mask(scenario_alb_diff, aoi), fun = "mean", na.rm = TRUE)$mean
+  alb_delta <- refl_delta / 100
   
   ###### CALCULATE TEMP CHAGE ######
   # from Krayenhoff et al. 2021 DOI 10.1088/1748-9326/abdcf1
@@ -36,10 +41,10 @@ calc_air_temp_delta <- function(city, scenario, aoi, aoi_name){
   )
   
   write_s3(air_temp_reductions, 
-           glue("wri-cities-tcm/city_projects/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}/metadata/met_files/air_temp_reductions.csv"))
+           glue("wri-cities-tcm/{bucket_prefix}/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}/metadata/met_files/air_temp_reductions.csv"))
   
   # Modify the met file with the updated air temperatures
-  met_path <- glue("https://wri-cities-tcm.s3.us-east-1.amazonaws.com/city_projects/{city}/{aoi_name}/scenarios/baseline/baseline/metadata/met_files/met_era5_hottest_days.csv")
+  met_path <- glue("https://wri-cities-tcm.s3.us-east-1.amazonaws.com/{bucket_prefix}/{city}/{aoi_name}/scenarios/baseline/baseline/metadata/met_files/met_era5_hottest_days.csv")
   lines <- readLines(met_path, warn = FALSE)
   
   line1 <- lines[1]  # keep as-is
@@ -62,7 +67,7 @@ calc_air_temp_delta <- function(city, scenario, aoi, aoi_name){
   new_lines <- c(line1, line2, line3, readLines(tmp_rows, warn = FALSE))
   writeLines(new_lines, tmp_out, useBytes = TRUE)
   
-  out_s3 <- glue("s3://wri-cities-tcm/city_projects/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}/metadata/met_files/reduced_temps.csv")
+  out_s3 <- glue("s3://wri-cities-tcm/{bucket_prefix}/{city}/{aoi_name}/scenarios/cool-roofs/{scenario}/metadata/met_files/reduced_temps.csv")
   
   # ---- upload to S3 ----
   res <- system2(
@@ -76,6 +81,13 @@ calc_air_temp_delta <- function(city, scenario, aoi, aoi_name){
   }
   
   
+}
+
+# The model reads albedo on a 0-1 scale from raster_files; ccl_layers holds the
+# same map as reflectivity (0-100). Write the 0-1 copy the model is run with.
+write_model_albedo <- function(reflectivity, bucket, scenario_folder, t, scenario) {
+  ensure_s3_prefix(bucket, glue("{scenario_folder}/{t}/raster_files"))
+  write_s3(reflectivity / 100, glue("{bucket}/{scenario_folder}/{t}/raster_files/albedo__cool-roofs__{scenario}.tif"))
 }
 
 update_albedo <- function(city = city,
@@ -101,6 +113,17 @@ update_albedo <- function(city = city,
     st_filter(aoi) %>% 
     select(id) %>% 
     mutate(area_m2 = as.numeric(units::set_units(st_area(.), m^2))) 
+  
+  # One virtual mosaic of all the area's albedo files, built before the tile loop.
+  # Each roof's median is taken from this mosaic, so a roof that crosses a tile
+  # edge gets one value from the whole roof, not a part-roof value per tile.
+  # Border pixels are fine here because albedo is input data, not model output.
+  albedo_urls <- glue("{aws_http}/{baseline_folder}/{tiles_aoi}/raster_files/cif_albedo_cloud_masked.tif")
+  albedo_ok <- vapply(albedo_urls, function(u) {
+    !is.null(tryCatch(rast_retry(u), error = function(e) NULL))
+  }, logical(1))
+  if (!any(albedo_ok)) stop("No albedo files found for ", city, "/", aoi_name)
+  albedo_mosaic <- terra::vrt(paste0("/vsicurl/", albedo_urls[albedo_ok]))
   
   for (t in tiles_aoi){
     
@@ -132,11 +155,12 @@ update_albedo <- function(city = city,
         ensure_s3_prefix(bucket, glue("{scenario_folder}/{t}/ccl_layers"))
 
         # Write raster
-        write_s3(reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/albedo__cool-roofs__{s}.tif"))
+        write_s3(reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/reflectivity__cool-roofs__{s}.tif"))
+        write_model_albedo(reflectivity, bucket, scenario_folder, t, s)
 
         diff_reflectivity <- reflectivity
         values(diff_reflectivity) <- 0
-        write_s3(diff_reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/albedo__cool-roofs__{s}__vs-baseline.tif"))
+        write_s3(diff_reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/reflectivity__cool-roofs__{s}__vs-baseline.tif"))
       }
 
 
@@ -144,7 +168,8 @@ update_albedo <- function(city = city,
       next
     }
     
-    med_build_alb <- exactextractr::exact_extract(albedo, tile_buildings, 'median', force_df = TRUE) 
+    # median of the whole roof, from the mosaic of all tiles (not just this tile's map)
+    med_build_alb <- exactextractr::exact_extract(albedo_mosaic, tile_buildings, 'median', force_df = TRUE)
     tile_buildings <- tile_buildings %>% 
       add_column(median_alb = med_build_alb$median)
     
@@ -199,11 +224,12 @@ update_albedo <- function(city = city,
       
       if (nrow(tile_buildings_s) == 0) {
         # Write raster
-        write_s3(reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/albedo__cool-roofs__{scenario}.tif"))
+        write_s3(reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/reflectivity__cool-roofs__{scenario}.tif"))
+        write_model_albedo(reflectivity, bucket, scenario_folder, t, scenario)
 
         diff_reflectivity <- reflectivity
         values(diff_reflectivity) <- 0
-        write_s3(diff_reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/albedo__cool-roofs__{scenario}__vs-baseline.tif"))
+        write_s3(diff_reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/reflectivity__cool-roofs__{scenario}__vs-baseline.tif"))
 
         print(glue("{t} albedo rasters saved for {scenario}"))
         next
@@ -226,12 +252,14 @@ update_albedo <- function(city = city,
       diff_reflectivity <- updated_reflectivity - reflectivity
 
       # Write raster
-      write_s3(updated_reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/albedo__cool-roofs__{scenario}.tif"))
-      write_s3(diff_reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/albedo__cool-roofs__{scenario}__vs-baseline.tif"))
+      write_s3(updated_reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/reflectivity__cool-roofs__{scenario}.tif"))
+      write_model_albedo(updated_reflectivity, bucket, scenario_folder, t, scenario)
+      write_s3(diff_reflectivity, glue("{bucket}/{scenario_folder}/{t}/ccl_layers/reflectivity__cool-roofs__{scenario}__vs-baseline.tif"))
 
       print(glue("{t} albedo rasters saved for {scenario}"))
 
-      calc_air_temp_delta(city, scenario, aoi, aoi_name)
+      calc_air_temp_delta(city, scenario, aoi, aoi_name,
+                          bucket_prefix = sub("/.*", "", city_folder))
     }
     
   }

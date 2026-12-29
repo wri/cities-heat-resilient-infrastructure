@@ -208,24 +208,33 @@ download_shade_data <- function(city, infra, scenario, baseline_folder, scenario
       local_dir = glue("{run_setup_folder}/processed_data/{t}")
     )
     
-    # If transmissivity = 0, reuse SVFs from transmissivity = 3
-    name <- glue("{city}_{infra}_{scenario}_t3")
-    results_dir <- file.path("~", "CTCM_outcome",
-                             name, glue("{name}_{scenario}_{infra}"))
-    svf_t3 <- file.path(results_dir, t, "processed_data", "ctcm_svfs", "svf.tif")
-    
-    if (file.exists(svf_t3) & transmissivity == 0){
+    # If transmissivity = 0, reuse the SVFs from the transmissivity = 3 run.
+    # These must come from the scenario, not the baseline: the baseline SVFs
+    # don't include the shade structures.
+    if (transmissivity == 0){
       svf_files  <- c("svf.tif","svfaveg.tif","svfE.tif","svfEaveg.tif","svfEveg.tif",
                       "svfN.tif","svfNaveg.tif","svfNveg.tif","svfS.tif","svfSaveg.tif",
                       "svfSveg.tif","svfveg.tif","svfW.tif","svfWaveg.tif","svfWveg.tif")
-      svf_files  <- glue("{baseline_tile}/processed_data/ctcm_svfs/{svf_files}")
       
-      dir.create(glue("{run_setup_folder}/processed_data/{t}/ctcm_svfs"), recursive = TRUE)
-      download_s3_files(
-        bucket    = "wri-cities-tcm",
-        s3_keys   = svf_files,
-        local_dir = glue("{run_setup_folder}/processed_data/{t}/ctcm_svfs")
-      )
+      name_t3 <- glue("{city}_{infra}_{scenario}_t3")
+      svf_t3_dir <- file.path("~", "CTCM_outcome",
+                              name_t3, glue("{name_t3}_{scenario}_{infra}"),
+                              t, "processed_data", "ctcm_svfs")
+      svf_t3_files <- file.path(svf_t3_dir, svf_files)
+      svf_dir <- glue("{run_setup_folder}/processed_data/{t}/ctcm_svfs")
+      
+      if (all(file.exists(svf_t3_files))){
+        dir.create(svf_dir, recursive = TRUE, showWarnings = FALSE)
+        copied <- file.copy(from = svf_t3_files, to = svf_dir, overwrite = TRUE)
+        if (!all(copied)) stop("Could not copy transmissivity = 3 SVFs for ", t)
+      } else {
+        # No local t3 run, so use the uploaded one (stops if it doesn't exist)
+        download_s3_files(
+          bucket    = "wri-cities-tcm",
+          s3_keys   = glue("{scenario_tile}/processed_data/t3/ctcm_svfs/{svf_files}"),
+          local_dir = svf_dir
+        )
+      }
     }
     
   }

@@ -1,5 +1,31 @@
+# Buildings ----------------------------------------------------------------
+
+# Cut buildings (a TRUE/FALSE raster) out of a park. No rows if nothing is left.
+remove_buildings <- function(park, buildings) {
+  footprints <- crop(buildings, vect(park), snap = "out") %>% 
+    subst(0, NA) %>% 
+    as.polygons() %>% 
+    st_as_sf() %>% 
+    st_geometry()
+  
+  if (length(footprints) == 0) return(park)
+  
+  st_agr(park) <- "constant"
+  open_ground <- st_difference(park, st_transform(st_union(footprints), st_crs(park)))
+  open_ground[!st_is_empty(open_ground), ]
+}
+
+# 1 where a square structure centered on the pixel would not touch a building, else 0
+clear_of_buildings <- function(buildings, structure_size) {
+  reach <- ceiling(structure_size / 2 / res(buildings)[1] - 0.5)
+  touches <- focal(buildings * 1, w = 2 * reach + 1, fun = "max", na.rm = TRUE)
+  (touches == 0) * 1
+}
+
 # Function to generate the 5x5 meter squares only in valid raster areas
-generate_squares_in_valid_area <- function(park, unshaded_raster, structure_size, shade_pct, spacing) {
+# clear_raster: see clear_of_buildings()
+generate_squares_in_valid_area <- function(park, unshaded_raster, structure_size, shade_pct, spacing,
+                                           clear_raster = unshaded_raster * 0 + 1) {
   
   # Mask the unshaded raster by the park boundary to get valid placement areas
   park_raster_mask <- mask(crop(unshaded_raster, park), vect(park)) %>% 
@@ -23,7 +49,8 @@ generate_squares_in_valid_area <- function(park, unshaded_raster, structure_size
       as.points(na.rm = TRUE) %>%
       st_as_sf() %>%
       mutate(pt_id = row_number()) %>%
-      filter(st_within(geometry, inner_buffer, sparse = FALSE)[, 1])
+      filter(st_within(geometry, inner_buffer, sparse = FALSE)[, 1]) %>%
+      filter(terra::extract(clear_raster, vect(.), ID = FALSE)[, 1] == 1)
   }
   
 
@@ -99,8 +126,9 @@ generate_squares_in_valid_area <- function(park, unshaded_raster, structure_size
 # Accessibility (large parks) ---------------------------------------------
 
 # Function to generate the 5x5 meter squares only in valid raster areas
-# unshaded and not a pitch
-shade_dist_area <- function(park, unshaded_raster, min_shade_area, max_dist_to_shade, structure_size, spacing) {
+# unshaded, not a pitch, and clear of buildings (clear_raster: see clear_of_buildings())
+shade_dist_area <- function(park, unshaded_raster, min_shade_area, max_dist_to_shade, structure_size, spacing,
+                            clear_raster = unshaded_raster * 0 + 1) {
   # Mask and crop the unshaded raster to the park boundary
   park_raster_mask <- mask(crop(unshaded_raster, park), vect(park)) > 0
   
@@ -150,6 +178,8 @@ shade_dist_area <- function(park, unshaded_raster, min_shade_area, max_dist_to_s
       mask(park)
   }
   
+  # Only look at spots where a structure fits
+  dist_to_shade_area <- mask(dist_to_shade_area, crop(clear_raster, dist_to_shade_area), maskvalues = 0)
   shade_dist <- global(dist_to_shade_area, "max", na.rm = TRUE)[1, 1]
   
   # shade_dist <- if (nrow(shade_areas) != 0) {
@@ -175,7 +205,7 @@ shade_dist_area <- function(park, unshaded_raster, min_shade_area, max_dist_to_s
   squares <- st_sf(geometry = st_sfc(), crs = st_crs(park))
   
   # Add shade structures if necessary
-  while (nrow(shade_areas) == 0 || shade_dist > max_dist_to_shade) {
+  while (!is.na(shade_dist) && (nrow(shade_areas) == 0 || shade_dist > max_dist_to_shade)) {
     # Identify the most distant areas from shade
     max_dist_rast <- dist_to_shade_area > quantile(values(dist_to_shade_area), 0.95, na.rm = TRUE)
     shade_pt <- subst(max_dist_rast, 0, NA) %>% 
@@ -199,7 +229,8 @@ shade_dist_area <- function(park, unshaded_raster, min_shade_area, max_dist_to_s
     shade_area_raster <- rasterize(vect(shade_areas), shaded_raster, field = 1, background = NA)
     dist_to_shade_area <- distance(shade_area_raster)
     dist_to_shade_area <- ifel(is.na(shaded_raster), dist_to_shade_area, NA) %>% 
-      mask(park)
+      mask(park) %>% 
+      mask(crop(clear_raster, shaded_raster), maskvalues = 0)
     
     shade_dist <- global(dist_to_shade_area, "max", na.rm = TRUE)[1, 1]
   }

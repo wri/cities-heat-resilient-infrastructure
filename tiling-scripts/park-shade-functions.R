@@ -63,14 +63,32 @@ generate_shade_structures <- function(
   #   terra::mask(terra::vect(park))
   # dist_to_shade <- terra::global(dist_to_shade, "max", na.rm = TRUE)[, 1]
   
+  # Structures cannot go on buildings (OpenUrban classes 600-699)
+  open_urban_paths <- glue::glue("{aws_http}/{baseline_folder}/{tile_ids}/raster_files/cif_open_urban.tif")
+  open_urban <- load_and_merge(open_urban_paths)
+  buildings  <- open_urban >= 600 & open_urban < 700
+  
+  # Open ground: the park without its buildings. The park itself is saved whole.
+  open_ground <- remove_buildings(park, buildings)
+  if (nrow(open_ground) == 0) {
+    message(glue::glue("Park {park$park_id} is all buildings; no structures placed"))
+    return(list(
+      park = park %>% dplyr::mutate(shaded_pct = NA_real_),
+      shade_structures = NULL
+    ))
+  }
+  clear <- clear_of_buildings(buildings, structure_size)
+  
   park <- park %>%
     dplyr::mutate(
-      shaded_pct   = exact_extract(shaded, geometry, "mean"))
+      shaded_pct   = exact_extract(shaded, sf::st_geometry(open_ground), "mean"))
+  open_ground$shaded_pct <- park$shaded_pct
   
   if (park$area_sqm > 4046.86) {
     shade_structures <- shade_dist_area(
-      park = park,
+      park = open_ground,
       unshaded_raster = unshaded,
+      clear_raster = clear,
       min_shade_area = min_shade_area,
       max_dist_to_shade = max_dist_to_shade,
       structure_size = structure_size,
@@ -78,8 +96,9 @@ generate_shade_structures <- function(
     )
   } else {
     shade_structures <- generate_squares_in_valid_area(
-      park = park,
+      park = open_ground,
       unshaded_raster = unshaded,
+      clear_raster = clear,
       structure_size = structure_size,
       shade_pct = shade_pct,
       spacing = spacing
@@ -136,7 +155,7 @@ run_shade_scenario <- function(bucket,
                                city, aoi, 
                                buffered_tile_grid, tile_grid) {
   
-  parks <- st_read_parquet(glue("{open_urban_aws_http}/open_space/open_space_all.parquet"), quiet = TRUE) %>%
+  parks <- read_openurban_vec(glue("{open_urban_aws_http}/open_space/open_space_all.parquet"), sf::st_crs(aoi)) %>%
     st_filter(aoi, .predicate = sf::st_within)
   
   park_vectors <- parks %>%

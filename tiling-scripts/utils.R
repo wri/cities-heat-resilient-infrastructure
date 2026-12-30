@@ -282,10 +282,19 @@ norm_prefix <- function(x) sub("/+$", "/", paste0(sub("^/+", "", x), "/"))
 list_tiles <- function(folder_s3_url, profile = "cities-data-dev") {
   # Normalize: ensure trailing slash so `aws s3 ls` treats it as a "folder"
   folder_s3_url <- sub("/?$", "/", folder_s3_url)
-  
+
+  # profile = NA means "use whatever default/instance-role credentials are
+  # already active" (e.g. on an EC2 instance with no named profile) -- omit
+  # --profile entirely rather than passing an empty/invalid value.
+  args <- if (is.na(profile)) {
+    c("s3", "ls", folder_s3_url)
+  } else {
+    c("s3", "ls", folder_s3_url, "--profile", profile)
+  }
+
   lines <- system2(
     "aws",
-    c("s3", "ls", folder_s3_url, "--profile", profile),
+    args,
     stdout = TRUE,
     stderr = TRUE
   )
@@ -299,10 +308,15 @@ find_shadow_stamp <- function(bucket, baseline_folder, tile_id, profile = "citie
   # Folder containing the Shadow rasters for a tile
   s3_dir <- sprintf("s3://%s/%s/%s/tcm_results/met_era5_hottest_days/", bucket, baseline_folder, tile_id)
   
-  # List files in the folder
+  # List files in the folder (profile = NA omits --profile; see list_tiles())
+  args <- if (is.na(profile)) {
+    c("s3", "ls", s3_dir)
+  } else {
+    c("s3", "ls", s3_dir, "--profile", profile)
+  }
   lines <- system2(
     "aws",
-    c("s3", "ls", s3_dir, "--profile", profile),
+    args,
     stdout = TRUE,
     stderr = TRUE
   )
@@ -402,4 +416,33 @@ s3_exists <- function(bucket, key) {
     stdout = FALSE,
     stderr = FALSE
   ) == 0
+}
+
+
+# ---- New tree points: run stamp and fresh-run clean-up ----------------------
+
+# Each run of a tree scenario gets one run id. Every new tree point written gets
+# the run id and date, so points from different runs can be told apart later.
+start_tree_run <- function() {
+  options(tree_run_id = format(Sys.time(), "%Y%m%dT%H%M%SZ", tz = "UTC"))
+  invisible(getOption("tree_run_id"))
+}
+
+stamp_tree_points <- function(pts) {
+  if (is.null(getOption("tree_run_id"))) start_tree_run()
+  id <- getOption("tree_run_id")
+  pts$run_id   <- id
+  pts$run_date <- as.character(as.Date(substr(id, 1, 8), format = "%Y%m%d"))
+  pts
+}
+
+# A fresh run starts from empty per-tile point files: delete any left by an
+# earlier run in this scenario folder. A resume does not call this and keeps
+# appending to the files already there.
+clear_tile_tree_points <- function(bucket, scenario_folder, scenario) {
+  keys <- list_s3_keys(bucket, glue("{scenario_folder}/"))
+  old <- grep(glue("/ccl_layers/new-tree-points__trees__{scenario}\\.geojson$"), keys, value = TRUE)
+  for (k in old) s3$delete_object(Bucket = bucket, Key = k)
+  message("Removed ", length(old), " per-tile new tree point files from an earlier run")
+  invisible(length(old))
 }

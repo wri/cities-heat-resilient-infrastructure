@@ -275,7 +275,8 @@ plant_in_gridcell_n <- function(grid_index,
     )
     existing <- tryCatch(sf::st_read(path_http, quiet = TRUE), error = function(e) NULL)
     
-    combined <- if (is.null(existing) || nrow(existing) == 0) pts else rbind(existing, pts)
+    pts <- stamp_tree_points(pts)
+    combined <- if (is.null(existing) || nrow(existing) == 0) pts else dplyr::bind_rows(existing, pts)
     
     write_s3(
       combined,
@@ -311,6 +312,10 @@ plant_trees_uniform_over_plantable_area <- function(
   if (n_total == 0) return(NULL)
   
   ids <- aoi_grid$ID
+  
+  # Fresh run: new run id, and clear per-tile point files left by an earlier run
+  start_tree_run()
+  clear_tile_tree_points(bucket, scenario_folder, scenario)
   
   # ---- Compute pedestrian-area weights per gridcell ----
   ped_sizes <- vapply(ids, function(grid_index) {

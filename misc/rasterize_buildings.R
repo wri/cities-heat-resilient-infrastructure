@@ -31,7 +31,7 @@ rasterize_building_albedo_tile <- function(city, aoi_name, tile) {
   baseline_folder <- glue("city_projects/{city}/{aoi_name}/scenarios/baseline/baseline/{tile}/ccl_layers")
   
   geojson_url <- glue("{aws_http}/{scenario_folder}/buildings__cool-roofs__all-buildings.geojson")
-  template_url <- glue("{aws_http}/{scenario_folder}/albedo__cool-roofs__all-buildings__vs-baseline.tif")
+  template_url <- glue("{aws_http}/{scenario_folder}/reflectivity__cool-roofs__all-buildings__vs-baseline.tif")
   
   tryCatch({
     
@@ -67,8 +67,8 @@ rasterize_building_albedo_tile <- function(city, aoi_name, tile) {
       background = NA_real_
     )
     
-    out_baseline <- glue("wri-cities-tcm/{baseline_folder}/building-albedo-median__baseline__baseline.tif")
-    out_scenario <- glue("wri-cities-tcm/{scenario_folder}/building-albedo-median__cool-roofs__all-buildings.tif")
+    out_baseline <- glue("wri-cities-tcm/{baseline_folder}/building-reflectivity-median__baseline__baseline.tif")
+    out_scenario <- glue("wri-cities-tcm/{scenario_folder}/building-reflectivity-median__cool-roofs__all-buildings.tif")
     
     write_s3(r_median_alb, out_baseline)
     write_s3(r_cool_roof_alb, out_scenario)
